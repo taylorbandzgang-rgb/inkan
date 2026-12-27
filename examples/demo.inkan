@@ -1,0 +1,31 @@
+inkan 0.1
+
+principal assistant = key "ed25519:AGENT"
+approver  owner     = key "ed25519:PHONE"
+signers 2 of { "ed25519:LAPTOP", "ed25519:PHONE" }
+
+resource Reports : Dir  at "/srv/reports"
+resource Scratch : Dir  at "/srv/scratch"
+resource Mail    : Smtp at "smtp.example.com:587" secret env "SMTP_TOKEN"
+
+type Recipient = "ops@example.com" | "cfo@example.com"
+
+action send_report(to: Recipient, file: Path<Reports>)
+uses read Reports, write Mail
+{
+  let body = read Reports.file(file)
+  plan Mail.send(to: to, subject: "Report", body: body)
+}
+
+action save_note(name: Path<Scratch>, text: Text<4096>)
+uses write Scratch
+{
+  plan Scratch.create(name, text)
+}
+
+allow assistant send_report(to, file)
+when to == "ops@example.com" and file matches "weekly/*.pdf"
+ask owner expires 5m limit 3 per 1d
+
+allow assistant save_note(name, text)
+auto limit 50 per 1h
