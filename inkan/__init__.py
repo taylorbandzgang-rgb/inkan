@@ -3,7 +3,11 @@ from .parse import parse, ParseError
 from .check import check, CheckError
 from .runtime import Inkan, Denied, AuditLog
 from .toy import ToyHost
+from .mcp import McpServer, serve_stdio, action_tool
+from .stubgen import stub_from_tools, stub_from_json
 
 __all__ = ["parse", "ParseError", "check", "CheckError",
-           "Inkan", "Denied", "AuditLog", "ToyHost"]
+           "Inkan", "Denied", "AuditLog", "ToyHost",
+           "McpServer", "serve_stdio", "action_tool",
+           "stub_from_tools", "stub_from_json"]
 __version__ = "0.1.0"

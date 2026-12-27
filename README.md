@@ -22,10 +22,35 @@ class; report anything new privately to maintainers first.
 ```sh
 python3 -m inkan.cli check examples/demo.inkan
 python3 -m inkan.cli demo          # poisoned-README demo, local mail sink
+python3 -m inkan.cli mcp-demo      # same demo through the MCP adapter
+python3 -m inkan.cli stubgen examples/tools.json   # MCP schema -> stubs
 python3 -m unittest discover -s tests -v
 ```
 
-No dependencies (Python 3.12 stdlib only). 24 tests.
+No dependencies (Python 3.12 stdlib only). 39 tests.
+
+## MCP adapter (P0)
+
+Expose each declared action as one MCP tool — and nothing else. There
+is no approve tool, no policy tool, no raw driver tool, so the agent
+cannot approve itself; the principal is fixed server-side.
+
+```sh
+# stdio MCP server; ask-rules wait for a human on /dev/tty
+python3 -m inkan.cli mcp examples/demo.inkan --approve tty
+# or: --approve pending (default) queues for the operator, writes nothing
+```
+
+- `tools/list` derives JSON Schema from action params (enum types,
+  `Path<Resource>` confinement note, `Text<N>` maxLength) plus
+  destructive/open-world annotations.
+- `tools/call`: `auto` rules commit; `ask` rules need a human grant
+  out of band (callback / tty / operator queue) or return
+  `pending_approval` and write nothing. Policy denials are tool
+  results with `isError: true`; unknown tools are JSON-RPC errors.
+- `stubgen` turns an existing MCP server's `tools/list` JSON into
+  `.inkan` action stubs with operator TODOs and **no allow rules**
+  (default deny until a human writes them).
 
 ## What's here
 
@@ -37,7 +62,10 @@ No dependencies (Python 3.12 stdlib only). 24 tests.
 | `inkan/runtime.py` | Planner / approver / driver / hash-chained audit log; exact-action grants, single-use, expiry, revocation, rate limits, path confinement |
 | `inkan/ed25519.py` | Pure-Python Ed25519 (RFC 8032 test vector in tests) — prototype only, not constant-time |
 | `inkan/toy.py` | Deliberately flawed toy host — attacks succeed here |
+| `inkan/mcp.py` | MCP stdio adapter: actions as tools, approval out of band only |
+| `inkan/stubgen.py` | MCP tool schema -> `.inkan` action stubs (no allow rules) |
 | `tests/test_inkan.py` | Attack tests (toy vs Inkan), checker rejects, invariants I1–I8 |
+| `tests/test_mcp.py` | MCP protocol/call/stdio tests + stub generator |
 
 ## Invariants enforced in prototype
 
@@ -58,4 +86,4 @@ No dependencies (Python 3.12 stdlib only). 24 tests.
 
 ## Next
 
-Separate processes/users, TLA+ model of I1–I5, MCP adapter, property/fuzz tests, outside review before any real secret. Spec: Domenic's `Writ_v0.1` docx (Inkan v0.1).
+Separate processes/users + real crypto (P1), more drivers (P2), approver UX (P3), TLA+ model of I1–I5, property/fuzz tests, outside review before any real secret. Roadmap: `NEXT.md`. Spec: Domenic's `Writ_v0.1` docx (Inkan v0.1).
