@@ -193,6 +193,9 @@ def main(argv=None):
     if argv and argv[0] == "mcp-demo":
         mcp_demo()
         return 0
+    if argv and argv[0] == "operator-demo":
+        from .operator_demo import main as operator_main
+        return operator_main(argv[1:])
     if argv and argv[0] == "mcp" and len(argv) >= 2:
         # python -m inkan.cli mcp <policy.inkan> [--principal NAME]
         #                                [--approve tty|pending]
@@ -264,7 +267,7 @@ def main(argv=None):
             print(stub_from_json(f.read()))
         return 0
     print("usage: python -m inkan.cli quickstart | conformance | "
-          "check <file.inkan> | demo | mcp-demo | "
+          "check <file.inkan> | demo | mcp-demo | operator-demo | "
           "mcp <file.inkan> [--principal NAME] [--approve tty|pending] | "
           "autogen <tools.json> [-o policy.inkan] [--repo owner/repo] | "
           "stubgen <tools.json>")

@@ -1,0 +1,55 @@
+inkan 0.1
+
+// Bob-style dogfood policy: gate the operator's own daily actions.
+// Muse (principal) may draft freely; anything that leaves the machine
+// -- send email, post, publish -- needs Domenic's exact-action grant.
+// Demo only: drivers are local sinks, nothing is sent/posted/published.
+// Key strings are placeholders, not real keys.
+principal muse = key "ed25519:MUSE"
+approver  domenic = key "ed25519:DOMENIC_PHONE"
+signers 2 of { "ed25519:DOMENIC_LAPTOP", "ed25519:DOMENIC_PHONE" }
+
+resource Mail   : Email  at "local-sink/email"
+resource Social : Social at "local-sink/social"
+resource Repo   : GitHub at "taylorbandzgang-rgb/inkan"
+
+type Recipient = "ops@example.com" | "cfo@example.com"
+type Channel = "x" | "facebook" | "threads"
+
+action draft_email(to: Recipient, subject: Text<200>, body: Text<4096>)
+uses write Mail
+{
+  plan Mail.draft(to: to, subject: subject, body: body)
+}
+
+action send_email(to: Recipient, subject: Text<200>, body: Text<4096>)
+uses write Mail
+{
+  plan Mail.send(to: to, subject: subject, body: body)
+}
+
+action post_update(channel: Channel, text: Text<280>)
+uses write Social
+{
+  plan Social.post(channel: channel, text: text)
+}
+
+action publish_release(title: Text<200>, body: Text<4096>)
+uses write Repo
+{
+  plan Repo.publish(title: title, body: body)
+}
+
+// Reversible draft: auto, no human needed.
+allow muse draft_email(to, subject, body)
+auto limit 50 per 1h
+
+// Irreversible, leaves the machine: exact grant from Domenic, 5m expiry.
+allow muse send_email(to, subject, body)
+ask domenic expires 5m limit 5 per 1d
+
+allow muse post_update(channel, text)
+ask domenic expires 5m limit 5 per 1d
+
+allow muse publish_release(title, body)
+ask domenic expires 5m limit 3 per 1d

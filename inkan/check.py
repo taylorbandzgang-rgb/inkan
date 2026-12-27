@@ -21,7 +21,12 @@ OPS = {
     "GitHub": {
         "create_issue": ("write", False),  # public, notifications sent
         "comment": ("write", False),
+        "publish": ("write", False),       # public release/push
         "create_draft": ("write", True),
+    },
+    "Social": {
+        "post": ("write", False),          # public, irreversible
+        "draft": ("write", True),
     },
     "Local": {
         # create-only local record sink (autogen unknown tools);
@@ -32,7 +37,8 @@ OPS = {
     },
 }
 # argument names that choose a target (Selector position)
-SELECTOR_ARGS = {"to", "name", "path", "file", "account", "recipient"}
+SELECTOR_ARGS = {"to", "name", "path", "file", "account", "recipient",
+                 "channel", "repo"}
 PROTECTED_HINTS = ("inkan", "policy", "keys", "audit.log", ".inkan")
 
 

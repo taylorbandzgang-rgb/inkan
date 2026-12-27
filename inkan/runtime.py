@@ -12,7 +12,8 @@ import time
 import uuid
 
 from . import crypto as ed25519  # audited lib if available
-from .drivers import GitHubDriver, EmailDriver, LocalRecordDriver, DriverDenied
+from .drivers import (GitHubDriver, EmailDriver, LocalRecordDriver,
+                      SocialDriver, DriverDenied)
 from .check import check, eval_pred, OPS
 from .ir import canon, sha256_hex
 from .parse import duration_seconds
@@ -70,6 +71,7 @@ class Inkan:
         self.mail_sink = mail_sink if mail_sink is not None else []
         self.github_driver = GitHubDriver(sink_root)
         self.email_driver = EmailDriver(sink_root)
+        self.social_driver = SocialDriver(sink_root)
         self.local_driver = LocalRecordDriver(sink_root)
         self.used_grants = set()       # I2 single use
         self.revoked = set()           # grant hashes / principal / action
@@ -299,6 +301,8 @@ class Inkan:
             msg = self.email_driver.execute(res, plan["op"], plan["args"])
             self.mail_sink.append(msg)
             return msg
+        if res["kind"] == "Social":
+            return self.social_driver.execute(res, plan["op"], plan["args"])
         if res["kind"] == "Local":
             return self.local_driver.execute(res, plan["op"], plan["args"])
         if res["kind"] == "Dir" and plan["op"] == "create":

@@ -25,6 +25,7 @@ inkan quickstart                  # autogen + check + demo + conformance
 # or stdlib-only, no install:
 python3 -m inkan.cli quickstart
 python3 -m inkan.cli autogen examples/tools.json -o policy.inkan
+python3 -m inkan.cli operator-demo   # Bob-style dogfood, see CASE-STUDY.md
 python3 -m inkan.cli conformance
 python3 -m unittest discover -s tests -v
 ```
@@ -57,6 +58,15 @@ python3 -m inkan.cli mcp examples/demo.inkan --approve tty
   reviews classification/selectors instead of authoring a language.
   (`stubgen` remains for hand-authored policies.)
 
+## Dogfood case study
+
+Bob built sudo for his own daily pain; the first real Inkan policy
+gates its own operator. `examples/operator.inkan`: principal `muse`
+drafts freely (`auto`); send email / post / publish each need
+Domenic's exact-action grant, logged in the hash chain. Demo uses
+local sinks and a scripted approver — nothing live. Full write-up
+with actual output and log proof: `CASE-STUDY.md`.
+
 ## What's here
 
 | File | Role |
@@ -70,7 +80,8 @@ python3 -m inkan.cli mcp examples/demo.inkan --approve tty
 | `inkan/mcp.py` | MCP stdio adapter: actions as tools, approval out of band only |
 | `inkan/autogen.py` | MCP schema -> complete check-passing policy (ask/auto by reversibility) |
 | `inkan/driver_proc.py` | Separate-process driver: no approver seed, re-derives + verifies, single-use |
-| `inkan/drivers.py` | GitHub/Email/Local safe local-sink drivers (no network) |
+| `inkan/drivers.py` | GitHub/Email/Social/Local safe local-sink drivers (no network) |
+| `inkan/operator_demo.py` | Dogfood demo: gate operator email/post/publish, log proof (`CASE-STUDY.md`) |
 | `inkan/crypto.py` | Ed25519 backend: `cryptography` > PyNaCl > pure-Python fallback |
 | `inkan/conformance.py` | Runnable conformance criteria (`CONFORMANCE.md`) |
 | `inkan/stubgen.py` | MCP tool schema -> `.inkan` action stubs (no allow rules) |

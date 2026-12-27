@@ -64,7 +64,7 @@ class GitHubDriver:
                        "repo": repo,
                        "issue": args.get("issue") or args.get("arg0", ""),
                        "body": args.get("body") or args.get("arg1", "")}
-        elif op == "create_draft":
+        elif op in ("create_draft", "publish"):
             payload = {"driver": "github-local-sink", "op": op,
                        "repo": repo,
                        "title": args.get("title") or args.get("arg1", ""),
@@ -99,6 +99,33 @@ class EmailDriver:
                    "to": args.get("to") or args.get("arg0", ""),
                    "subject": args.get("subject", ""),
                    "body": args.get("body") or args.get("arg1", "")}
+        path = _sink_write(self._root(resource["path"]), op, payload)
+        payload = dict(payload, sink_path=path, live=False)
+        self.records.append(payload)
+        return payload
+
+
+class SocialDriver:
+    """Local sink for social posts (no network, ever)."""
+
+    def __init__(self, sink_root=None):
+        self.sink_root = sink_root
+        self.records = []
+
+    def _root(self, resource_path):
+        if self.sink_root:
+            return self.sink_root
+        if resource_path.startswith(("/", ".")):
+            return resource_path
+        base = os.environ.get("INKAN_SINK", ".inkan-sink")
+        return os.path.join(base, "social")
+
+    def execute(self, resource, op, args):
+        if op not in ("post", "draft"):
+            raise DriverDenied(f"social driver has no op {op}")
+        payload = {"driver": "social-local-sink", "op": op,
+                   "channel": args.get("channel") or args.get("arg0", ""),
+                   "text": args.get("text") or args.get("arg1", "")}
         path = _sink_write(self._root(resource["path"]), op, payload)
         payload = dict(payload, sink_path=path, live=False)
         self.records.append(payload)
