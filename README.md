@@ -1,11 +1,17 @@
-# Inkan v0.1 — exact-action authority (prototype)
+# inkan-authority v0.1 — exact-action authority (prototype)
+
+Public product name: **inkan-authority**. Internal codename: `inkan`
+(module, `.inkan` policy files, and the legacy `inkan` CLI alias keep
+that name; the distribution is `inkan-authority`). Not affiliated with
+Inkan by Mimesis Contents, InKAN on PyPI, `@inkanjs/inkan`, or
+`@tilaven/inkan`. See `NAME-CHECK.md`.
 
 Sudo-inspired, not a sudo clone. Sudo solved all-or-nothing root with a
 named user, one command, policy, and a log. AI agent hosts have the same
 structural flaw: one component identifies the caller, decides, acts, and
 records — so a flaw in approval becomes a flaw in everything.
 
-Inkan is a small language where a handler can only **describe** one write
+inkan-authority is a small language where a handler can only **describe** one write
 (a frozen Plan), and a separate driver performs exactly what signed
 policy or a person approved — approval signs a hash of the whole action,
 never a tool name.
@@ -13,7 +19,7 @@ never a tool name.
 Designed to find High-severity agent-authority bugs: the attack tests
 reproduce four real CVE patterns (approval-by-name, run-before-decision,
 forged confirmation, self-editing permissions) against a deliberately
-flawed toy host, then show each failing against Inkan. Run the same
+flawed toy host, then show each failing against inkan-authority. Run the same
 tests against other agent frameworks (on your own setup) to hunt the
 class; report anything new privately to maintainers first.
 
@@ -121,7 +127,7 @@ inkan pending list && inkan pending approve <request_id>
 
 ## Dogfood case study
 
-Bob built sudo for his own daily pain; the first real Inkan policy
+Bob built sudo for his own daily pain; the first real inkan-authority policy
 gates its own operator. `examples/operator.inkan`: principal `muse`
 drafts freely (`auto`); send email / post / publish each need
 Domenic's exact-action grant, logged in the hash chain. Demo uses
@@ -154,7 +160,7 @@ with actual output and log proof: `CASE-STUDY.md`.
 | `examples/mcp-clients.md` | Claude Code / Cursor / generic MCP client configs |
 | `CHANGELOG.md` | Changelog + weekly user-complaint template |
 | `inkan/stubgen.py` | MCP tool schema -> `.inkan` action stubs (no allow rules) |
-| `tests/test_inkan.py` | Attack tests (toy vs Inkan), checker rejects, invariants I1–I8 |
+| `tests/test_inkan.py` | Attack tests (toy vs inkan-authority), checker rejects, invariants I1–I8 |
 | `tests/test_mcp.py` | MCP protocol/call/stdio tests + stub generator |
 
 ## Invariants enforced in prototype
@@ -175,8 +181,17 @@ with actual output and log proof: `CASE-STUDY.md`.
   records, no network); live API swap is one `execute()` per driver.
 - Does not cover: human approving a correctly-displayed harmful action, compromised approver screen/host root, malicious driver, leaks through allowed reads.
 - Prior art exists (CaMeL, TACIT, Tenuo, Cedar, Biscuit, sudo/run0). Claim is the small reviewable combination + runnable attack tests, not novelty of exact-argument approval.
-- Check the name "Inkan" for package/trademark conflicts before publishing.
+- Name check done 2026-12-27 (`NAME-CHECK.md`): bare "Inkan" is crowded —
+  PyPI `inkan` is an unrelated ML package, and other software (incl. an
+  `inkan mcp` tool and a trust/authentication company) uses the name.
+  Public product renamed **inkan-authority** 2026-12-27 (`inkan` kept as
+  internal codename only); `pip install inkan` does **not** install this
+  project, and `inkan-authority` is not yet published to PyPI.
 
 ## Next
 
-Signed phone approver app (local card queue exists), live GitHub/Email drivers, TLA+ model of I1–I5, property/fuzz tests, outside review before any real secret. Roadmap: `NEXT.md`. Spec: Domenic's `Writ_v0.1` docx (Inkan v0.1).
+Signed phone approver app (local card queue exists), live GitHub/Email drivers, TLA+ model of I1–I5, property/fuzz tests, outside review before any real secret. Roadmap: `NEXT.md`. Spec: Domenic's `Writ_v0.1` docx (internal codename Inkan v0.1).
+
+## License
+
+Apache-2.0 — see `LICENSE`. Copyright 2026 Domenic Lipoma.

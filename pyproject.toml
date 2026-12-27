@@ -3,17 +3,20 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "inkan"
+name = "inkan-authority"
 version = "0.1.0"
-description = "Exact-action authority for AI agent tools (prototype)"
+description = "inkan-authority: exact-action authority for AI agent tools (prototype; internal codename inkan)"
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
+license-files = ["LICENSE"]
 # Stdlib-only by default. Audited Ed25519 for real deployments:
-#   pip install 'inkan[crypto]'
+#   pip install 'inkan-authority[crypto]'  # once published to PyPI; not yet published
 [project.optional-dependencies]
 crypto = ["cryptography>=42"]
 
 [project.scripts]
+inkan-authority = "inkan.cli:main"
+# Legacy/internal codename alias, kept for existing checkouts:
 inkan = "inkan.cli:main"
 
 [tool.setuptools]
