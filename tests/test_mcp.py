@@ -201,8 +201,10 @@ class StdioTest(McpTestBase):
             f.write(DEMO_POLICY.format(reports=self.reports,
                                        scratch=self.scratch))
         root = os.path.join(os.path.dirname(__file__), "..")
+        queue = os.path.join(self.td.name, "pending")
         proc = subprocess.run(
-            [sys.executable, "-m", "inkan.cli", "mcp", policy],
+            [sys.executable, "-m", "inkan.cli", "mcp", policy,
+             "--queue-dir", queue],
             input="\n".join([
                 json.dumps({"jsonrpc": "2.0", "id": 1,
                             "method": "tools/list"}),
@@ -220,6 +222,10 @@ class StdioTest(McpTestBase):
         # default approval mode is pending: nothing sent, no self-approve
         self.assertIn("pending_approval",
                       resps[1]["result"]["content"][0]["text"])
+        self.assertIn("inkan pending approve",
+                      resps[1]["result"]["content"][0]["text"])
+        # session ended at EOF: queue cleaned, no stale approval
+        self.assertEqual(os.listdir(queue), [])
 
 
 TOOLS = [

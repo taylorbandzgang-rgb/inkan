@@ -5,18 +5,35 @@ hand-write a language, replace your tools, or approve every call.
 
 ## 1. One command in
 
+Python >= 3.12. Stock Debian/Ubuntu pip is externally-managed
+(PEP 668), so install into a venv (or pipx), not system pip:
+
 ```sh
-pip install -e '.[crypto]'   # audited Ed25519; omit [crypto] for stdlib demo
-inkan quickstart             # autogen + check + demo + conformance
+git clone https://github.com/taylorbandzgang-rgb/inkan.git
+cd inkan
+python3 -m venv .venv
+.venv/bin/pip install -e '.[crypto]'  # audited Ed25519; omit [crypto] for stdlib demo
+.venv/bin/inkan quickstart            # autogen + check + demo + conformance
+# pipx alternative: pipx install '.[crypto]' && inkan quickstart
+# stdlib-only, no install: from the checkout root only,
+#   python3 -m inkan.cli quickstart
 ```
 
 ## 2. Auto-generate policy from your tool schema
 
-Capture your server's `tools/list` JSON, then:
+Capture your server's `tools/list` JSON, then generate + review.
+Autogen prints a checklist and refuses to overwrite an existing
+policy without `--force`; `check`/`doctor` warn on every placeholder
+(keys, example endpoints, /tmp sinks) and on NOT WIRED
+`Local.record` actions, which only record the plan locally and never
+call the upstream tool:
 
 ```sh
+inkan capture -- python3 your_mcp_server.py > tools.json
 inkan autogen tools.json -o policy.inkan --repo owner/repo
 inkan check policy.inkan
+inkan doctor policy.inkan   # live vs sink, paths, demo/prod verdict
+inkan keygen                # pin approver/log keys (seeds 0600)
 ```
 
 Defaults are conservative and annotated in the file: read-only tools
@@ -32,11 +49,17 @@ target), and resource paths/repos. Everything else is generated.
 ## 3. Put the gateway in front, approval only when irreversible
 
 ```sh
-inkan mcp policy.inkan --approve tty      # human approves on /dev/tty
-inkan mcp policy.inkan --approve pending  # default: queue, write nothing
+inkan mcp policy.inkan --approve pending  # default: operator queue
+# second terminal:
+inkan pending list
+inkan pending show <request_id>
+inkan pending approve <request_id>        # or reject
+# alternative: --approve tty prompts on /dev/tty (real terminal only;
+# headless clients should use pending)
 ```
 
-Point your MCP client at Inkan instead of the raw server. Each action
+Point your MCP client at Inkan instead of the raw server
+(copy-paste configs: `examples/mcp-clients.md`). Each action
 is one tool; there is no approve/policy/driver tool, so the agent
 cannot approve itself. Reversible actions run `auto` (no approval
 fatigue); irreversible actions need a human signature over the exact
@@ -69,7 +92,8 @@ fields. Grant/policy/log checks do not move.
 ## 6. Prove it: conformance
 
 ```sh
-inkan conformance   # PASS/FAIL per criterion, exit 1 on any failure
+inkan conformance   # PASS/WARN/FAIL per criterion, exit 1 on failure
+                    # (WARN = pure-Python prototype crypto)
 ```
 
 See `CONFORMANCE.md`. Rollback is removing the gateway from the

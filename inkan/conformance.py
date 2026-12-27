@@ -126,9 +126,14 @@ def run_conformance():
             return f"driver pid {drv.pid} != planner pid; replay denied"
         record("separate-process driver", separate)
 
-        record("crypto backend named",
-               lambda: f"backend={crypto.backend_name()} "
-                       f"audited={crypto.is_audited()}")
+        def crypto_named():
+            if crypto.is_audited():
+                return f"backend={crypto.backend_name()} audited=True"
+            return (f"WARN: backend={crypto.backend_name()} "
+                    f"audited=False -- pure-Python prototype crypto; "
+                    f"install audited backend in your venv: "
+                    f".venv/bin/pip install -e '.[crypto]'")
+        record("crypto backend named", crypto_named)
         record("audit log chain",
                lambda: "valid" if rt.log.verify_chain()
                else (_ for _ in ()).throw(AssertionError("bad chain")))
@@ -137,8 +142,15 @@ def run_conformance():
 
 def main():
     results = run_conformance()
+    warnings = 0
     for name, ok, detail in results:
-        print(f"{'PASS' if ok else 'FAIL'}  {name} -- {detail}")
+        if ok and detail.startswith("WARN:"):
+            warnings += 1
+            print(f"WARN  {name} -- {detail[5:].strip()}")
+        else:
+            print(f"{'PASS' if ok else 'FAIL'}  {name} -- {detail}")
     passed = sum(ok for _n, ok, _d in results)
-    print(f"conformance: {passed}/{len(results)}")
+    suffix = f" ({warnings} warning{'s' if warnings != 1 else ''})" \
+        if warnings else ""
+    print(f"conformance: {passed}/{len(results)}{suffix}")
     return 0 if passed == len(results) else 1

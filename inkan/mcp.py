@@ -19,7 +19,10 @@ Stdlib only, like the rest of the prototype.
 """
 import json
 import sys
+import threading
 import time
+
+from .parse import duration_seconds
 
 from .check import OPS
 from .denials import explain, format_denial
@@ -88,15 +91,22 @@ class McpServer:
     operator (never reachable from MCP). If None, `ask` calls wait in
     self.pending_approval for operator-side approve_pending() /
     reject_pending() -- also not reachable from MCP.
+    pending_queue: optional PendingQueue; ask requests are written to
+    its private directory so `inkan pending` in a second terminal can
+    list/approve/reject, and a watcher thread commits on approval.
     """
 
-    def __init__(self, runtime, principal="assistant", approver=None):
+    def __init__(self, runtime, principal="assistant", approver=None,
+                 pending_queue=None):
         if principal not in runtime.p.principals:
             raise ValueError(f"unknown principal {principal!r}")
         self.rt = runtime
         self.principal = principal
         self.approver = approver
+        self.pending_queue = pending_queue
         self.pending_approval = {}   # request_id -> {action,created_at,rendered}
+        self.last_pending_error = None
+        self._lock = threading.RLock()
 
     # -- JSON-RPC plumbing ---------------------------------------------
     def handle(self, msg):
@@ -120,7 +130,12 @@ class McpServer:
         if handler is None:
             return self._error(mid, -32601, f"method not found: {method}")
         try:
-            return {"jsonrpc": "2.0", "id": mid, "result": handler(params)}
+            if method == "tools/call":
+                with self._lock:
+                    result = handler(params)
+            else:
+                result = handler(params)
+            return {"jsonrpc": "2.0", "id": mid, "result": result}
         except _RpcError as e:
             return self._error(mid, e.code, str(e))
 
@@ -172,13 +187,38 @@ class McpServer:
             return self._commit(rid, self.rt.auto_grant(rid))
         # ask rule: human grant, out of band only
         if self.approver is None:
+            created = time.time()
+            expires = duration_seconds(
+                prep["rule"]["mode"]["expires"])
+            rendered = self.rt.render_for_approval(rid)
             self.pending_approval[rid] = {
-                "action": name, "created_at": time.time(),
-                "rendered": self.rt.render_for_approval(rid)}
+                "action": name, "created_at": created,
+                "expires_at": created + expires,
+                "rendered": rendered}
+            hint = ""
+            if self.pending_queue is not None:
+                try:
+                    self.pending_queue.enqueue(
+                        rid, action=name, principal=self.principal,
+                        rendered=rendered, created_at=created,
+                        expires_at=created + expires)
+                except (OSError, ValueError) as e:
+                    self.pending_approval.pop(rid, None)
+                    self.rt.pending.pop(rid, None)
+                    return _tool_denial(
+                        f"pending queue unavailable: {e}")
+                hint = (f" Operator: `inkan pending show {rid}` then "
+                        f"`inkan pending approve {rid}` "
+                        f"(queue: {self.pending_queue.dir}).")
+                watcher = threading.Thread(
+                    target=self._watch_pending,
+                    args=(rid, expires), daemon=True,
+                    name=f"inkan-pending-{rid[:8]}")
+                watcher.start()
             return _tool_result(
                 f"pending_approval: request {rid} ({name}) is waiting "
                 f"for a human to approve the exact action. Nothing "
-                f"was written. Do not retry.", is_error=True)
+                f"was written. Do not retry.{hint}", is_error=True)
         rendered = self.rt.render_for_approval(rid)
         if not self.approver(rendered):
             self.rt.pending.pop(rid, None)
@@ -195,16 +235,52 @@ class McpServer:
     # -- operator side (NOT exposed over MCP) ---------------------------
     def approve_pending(self, request_id):
         """Human approves a waiting request, operator channel only."""
-        if request_id not in self.pending_approval:
-            raise Denied("no such pending approval")
-        del self.pending_approval[request_id]
-        return self.rt.commit(request_id, self.rt.approve(request_id))
+        with self._lock:
+            if request_id not in self.pending_approval:
+                raise Denied("no such pending approval")
+            del self.pending_approval[request_id]
+            if self.pending_queue is not None:
+                self.pending_queue.cleanup(request_id)
+            return self.rt.commit(request_id,
+                                  self.rt.approve(request_id))
 
     def reject_pending(self, request_id):
-        if request_id not in self.pending_approval:
-            raise Denied("no such pending approval")
-        del self.pending_approval[request_id]
-        self.rt.pending.pop(request_id, None)
+        with self._lock:
+            if request_id not in self.pending_approval:
+                raise Denied("no such pending approval")
+            del self.pending_approval[request_id]
+            self.rt.pending.pop(request_id, None)
+            if self.pending_queue is not None:
+                self.pending_queue.cleanup(request_id)
+
+    def _watch_pending(self, request_id, timeout):
+        """Queue watcher: operator decision in another terminal ->
+        commit/reject here. Expiry discards; nothing auto-approves."""
+        try:
+            decision = self.pending_queue.wait_decision(
+                request_id, timeout)
+        except Exception as e:  # queue vanished etc: fail closed
+            self.last_pending_error = str(e)
+            decision = None
+        try:
+            if decision is True:
+                self.approve_pending(request_id)
+            else:
+                self.reject_pending(request_id)
+        except (Denied, OSError, KeyError) as e:
+            # Already decided in-process, expired, or commit denied
+            # (e.g. plan changed after approval): never retry.
+            self.last_pending_error = str(e)
+
+    def close_pending(self):
+        """Session ended: pending requests can no longer commit, so
+        discard them and remove their queue files (no stale approvals)."""
+        with self._lock:
+            for rid in list(self.pending_approval):
+                try:
+                    self.reject_pending(rid)
+                except Denied:
+                    pass
 
 
 class _RpcError(Exception):
@@ -263,6 +339,7 @@ def serve_stdio(server, stdin=None, stdout=None):
         if resp is not None:
             stdout.write(json.dumps(resp) + "\n")
             stdout.flush()
+    server.close_pending()
     return 0
 
 

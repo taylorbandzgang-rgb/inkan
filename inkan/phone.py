@@ -54,8 +54,8 @@ class PhoneApprover:
             "created_at": meta["created_at"],
             "expires_in_s": max(0, int(deadline - now)),
             "expired": now > deadline,
-            "approve_cmd": f"operator queue approve_pending({request_id})",
-            "reject_cmd": f"operator queue reject_pending({request_id})",
+            "approve_cmd": f"inkan pending approve {request_id}",
+            "reject_cmd": f"inkan pending reject {request_id}",
         }
 
     def approve(self, request_id):

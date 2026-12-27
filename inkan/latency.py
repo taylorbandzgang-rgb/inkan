@@ -4,7 +4,7 @@ Complaint fix: "latency" -- measure, don't guess. The dominant cost in
 the prototype is Ed25519: the pure-Python fallback signs/verifies in
 ~hundreds of ms per commit, while the audited `cryptography` backend
 is sub-ms. The report names the backend so a slow number points at
-its own fix (`pip install -e '.[crypto]'`) instead of hiding.
+its own fix (venv install, see README) instead of hiding.
 """
 import statistics
 import time
@@ -36,7 +36,10 @@ def summarize(samples_ms, budget_ms=None):
         out["within_budget"] = out["p95_ms"] <= budget_ms
     if not out["crypto_audited"]:
         out["fix"] = ("pure-Python Ed25519 dominates latency; install "
-                      "the audited backend: pip install -e '.[crypto]'")
+                      "the audited backend in your venv: "
+                      ".venv/bin/pip install -e '.[crypto]' "
+                      "(see README install; stock Ubuntu pip is "
+                      "externally-managed, PEP 668)")
     return out
 
 

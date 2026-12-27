@@ -17,24 +17,77 @@ flawed toy host, then show each failing against Inkan. Run the same
 tests against other agent frameworks (on your own setup) to hunt the
 class; report anything new privately to maintainers first.
 
-## Quick start
+## Quick start (try it, 2 minutes)
+
+Requires Python >= 3.12. On stock Debian/Ubuntu, system pip is
+externally-managed (PEP 668) and `pip install` into it fails -- use a
+venv (recommended) or pipx. Copy-paste from a fresh machine:
 
 ```sh
-pip install -e '.[crypto]'        # audited Ed25519 (optional)
-inkan quickstart                  # autogen + check + demo + conformance
-# or stdlib-only, no install:
-python3 -m inkan.cli quickstart
-python3 -m inkan.cli autogen examples/tools.json -o policy.inkan
-python3 -m inkan.cli operator-demo   # Bob-style dogfood, see CASE-STUDY.md
-python3 -m inkan.cli conformance
-python3 -m inkan.cli doctor examples/demo.inkan  # driver readiness
-python3 -m inkan.cli latency --n 5 --budget-ms 50  # p50/p95 vs budget
-python3 -m inkan.cli phone-demo  # pending approval card (local)
-python3 -m unittest discover -s tests -v
+git clone https://github.com/taylorbandzgang-rgb/inkan.git
+cd inkan
+python3 -m venv .venv
+.venv/bin/pip install -e '.[crypto]'   # audited Ed25519 (optional extra)
+.venv/bin/inkan quickstart             # autogen + demo + conformance
 ```
 
-Stdlib-only by default (Python 3.12); `cryptography` extra swaps in
-audited Ed25519. Migration guide: `MIGRATION.md`.
+pipx alternative (isolated install from the checkout):
+
+```sh
+pipx install '.[crypto]'
+inkan quickstart
+```
+
+Stdlib-only, no install: run from the checkout root (the import only
+resolves there -- from any other directory you get ModuleNotFoundError):
+
+```sh
+cd inkan   # checkout root
+python3 -m inkan.cli quickstart
+python3 -m inkan.cli autogen examples/tools.json -o policy.inkan
+```
+
+`inkan --help`, `inkan <command> --help`, and `inkan --version` work
+as expected; ordinary mistakes (missing file, bad JSON/policy) print
+one `error: ...` line with a fix hint, exit 2, no traceback.
+
+## Operate it
+
+```sh
+# 1. Capture your MCP server's tools/list, generate policy, review it.
+#    Autogen output is NOT production-ready: it prints a checklist and
+#    check/doctor warn on placeholder keys, example endpoints, /tmp
+#    sinks, and NOT WIRED Local.record actions (record only).
+inkan capture -- python3 your_mcp_server.py > tools.json
+inkan autogen tools.json -o policy.inkan --repo owner/repo
+inkan check policy.inkan     # ok + warnings (placeholders named)
+inkan doctor policy.inkan    # live vs sink, paths, demo/prod verdict
+
+# 2. Pin keys (otherwise ephemeral per process, warned at startup;
+#    restart voids pending grants and log continuity).
+inkan keygen                 # ~/.config/inkan/keys, seeds 0600
+
+# 3. Serve; approve ask-actions from a second terminal.
+inkan mcp policy.inkan --approve pending \
+  --approver-seed-file ~/.config/inkan/keys/approver.seed \
+  --log-seed-file ~/.config/inkan/keys/log.seed
+# second terminal:
+inkan pending list
+inkan pending show <request_id>     # exact action
+inkan pending approve <request_id>  # or: reject
+```
+
+Client config snippets (Claude Code / Cursor / generic stdio) and the
+tty-approval caveat: `examples/mcp-clients.md`. Migration guide:
+`MIGRATION.md`. Other commands: `operator-demo` (dogfood, see
+CASE-STUDY.md), `conformance`, `latency --n 5 --budget-ms 50`,
+`phone-demo`, `python3 -m unittest discover -s tests -v`.
+
+Key lifecycle: seed files are 0600 and never printed; back them up
+offline. Rotating (`inkan keygen --force`) voids pending grants and
+old log heads will not verify under new keys. Env equivalents:
+`INKAN_APPROVER_SEED_FILE` / `INKAN_LOG_SEED_FILE` (or legacy hex
+`INKAN_APPROVER_SEED` / `INKAN_LOG_SEED`).
 
 ## MCP adapter (P0)
 
@@ -43,17 +96,22 @@ is no approve tool, no policy tool, no raw driver tool, so the agent
 cannot approve itself; the principal is fixed server-side.
 
 ```sh
-# stdio MCP server; ask-rules wait for a human on /dev/tty
-python3 -m inkan.cli mcp examples/demo.inkan --approve tty
-# or: --approve pending (default) queues for the operator, writes nothing
+# stdio MCP server; ask-rules queue for the operator (default),
+# who approves the exact action from a second terminal:
+inkan mcp examples/demo.inkan --approve pending
+inkan pending list && inkan pending approve <request_id>
+# or: --approve tty prompts on /dev/tty (needs a real terminal
+# separate from the MCP client's stdio; headless = refuse)
 ```
 
 - `tools/list` derives JSON Schema from action params (enum types,
   `Path<Resource>` confinement note, `Text<N>` maxLength) plus
   destructive/open-world annotations.
 - `tools/call`: `auto` rules commit; `ask` rules need a human grant
-  out of band (callback / tty / operator queue) or return
-  `pending_approval` and write nothing. Policy denials are tool
+  out of band (callback / tty / `inkan pending` operator queue in a
+  second terminal) or return `pending_approval` and write nothing.
+  The pending queue directory is operator-only (0700) and never
+  exposed over MCP; run it under the operator's OS user in production. Policy denials are tool
   results with `isError: true`; unknown tools are JSON-RPC errors.
 - `autogen` turns an existing MCP server's `tools/list` JSON into a
   complete check-passing policy: reads skipped, irreversible `ask`,
@@ -90,6 +148,10 @@ with actual output and log proof: `CASE-STUDY.md`.
 | `inkan/denials.py` | Denial code + plain reason + one-step fix (text + structured) |
 | `inkan/latency.py` | End-to-end latency p50/p95 vs budget, backend named |
 | `inkan/phone.py` | Phone-sized pending-approval cards (local, read-only HTML) |
+| `inkan/pending_queue.py` | Operator pending queue: second-terminal list/show/approve/reject |
+| `inkan/keys.py` | `inkan keygen` seed files (0600) + pinned/ephemeral seed loading |
+| `inkan/warnings.py` | Placeholder / NOT WIRED warnings for check/autogen/doctor |
+| `examples/mcp-clients.md` | Claude Code / Cursor / generic MCP client configs |
 | `CHANGELOG.md` | Changelog + weekly user-complaint template |
 | `inkan/stubgen.py` | MCP tool schema -> `.inkan` action stubs (no allow rules) |
 | `tests/test_inkan.py` | Attack tests (toy vs Inkan), checker rejects, invariants I1–I8 |

@@ -13,7 +13,7 @@ passes every criterion on its own setup:
 | Approval only when irreversible (`auto` rejected for irreversible) | T-ALLOW/I6 |
 | Auto policy from MCP schema checks; send=ask, draft/note=auto, reads skipped | adoption |
 | Separate-process driver (different pid, no approver seed, log chain valid) | P1 |
-| Crypto backend named (audited lib preferred, prototype fallback disclosed) | honesty |
+| Crypto backend named (audited lib = PASS; pure-Python prototype = WARN, summary shows warning count) | honesty |
 | Audit log hash chain valid | I3 |
 
 Badge for your README once passing (link it to your conformance run):

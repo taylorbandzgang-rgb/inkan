@@ -334,10 +334,20 @@ class Inkan:
         for name, res in sorted(self.p.resources.items()):
             drv = by_kind.get(res["kind"])
             if drv is None:
+                _exists = os.path.exists(res["path"])
+                _writable = bool(_exists and os.access(res["path"], os.W_OK))
                 out[name] = {"driver": "inline", "resource_kind": res["kind"],
                              "ops": ["create"] if res["kind"] == "Dir" else ["send"],
                              "live": False, "mode": "local sink / confined dir",
-                             "ready": True,
+                             "path": res["path"], "path_exists": _exists,
+                             "sink_root": res["path"],
+                             "sink_exists": _exists,
+                             "sink_writable": _writable,
+                             "writable": _writable,
+                             "ready": _writable if res["kind"] == "Dir" else True,
+                             "verdict": ("demo-ready, not production "
+                                         "(confined dir / mail sink)"),
+                             "not_wired": res["kind"] == "Smtp",
                              "live_swap_step": ("Dir is already real (confined, create-only)"
                                                 if res["kind"] == "Dir" else
                                                 "Smtp send is a sink until an SMTP driver lands")}

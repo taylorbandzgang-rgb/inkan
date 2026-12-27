@@ -187,20 +187,28 @@ def driver_readiness(driver, resource):
     if root:
         probe = root
         while probe and not os.path.exists(probe):
-            probe = os.path.dirname(probe)
+            probe = os.path.dirname(probe) or "."
         sink_writable = bool(probe and os.access(probe, os.W_OK))
     secret_env = resource.get("secret")
+    path = resource["path"]
     return {
         "driver": name,
         "resource_kind": resource["kind"],
         "ops": list(_DRIVER_OPS.get(name, ())),
         "live": False,
         "mode": "local-sink (no network)",
+        "path": path,
+        "path_exists": os.path.exists(path),
         "sink_root": root,
+        "sink_exists": bool(root and os.path.exists(root)),
         "sink_writable": sink_writable,
+        "writable": sink_writable,
         "secret_env_name": secret_env,
         "secret_env_present": (secret_env in os.environ)
         if secret_env else None,
+        # "ready" = demo can run; it never means production/live.
         "ready": sink_writable is not False,
+        "verdict": "demo-ready, not production (local sink, not live)",
+        "not_wired": name == "LocalRecordDriver",
         "live_swap_step": _LIVE_SWAP.get(name, "implement execute()"),
     }
