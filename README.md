@@ -125,6 +125,17 @@ inkan pending list && inkan pending approve <request_id>
   reviews classification/selectors instead of authoring a language.
   (`stubgen` remains for hand-authored policies.)
 
+## Wallet gate (default-on proof)
+
+Fresh install, shipped `examples/wallet.inkan`, no settings changed:
+quote is `auto`; send/approve-spender are `ask owner` with closed
+recipient/spender allowlists and a 100-unit cap — no unlimited
+approval action exists. `inkan wallet-demo` proves attacker
+recipient, over-cap, unlimited approval, self-approval, replay, and
+post-approval tamper are all denied and logged, while exact
+owner-approved actions record to a local sink (`live=False`, no
+seed/key/funds/network). Write-up + honest limits: `WALLET-GATE.md`.
+
 ## Dogfood case study
 
 Bob built sudo for his own daily pain; the first real inkan-authority policy
@@ -149,6 +160,7 @@ with actual output and log proof: `CASE-STUDY.md`.
 | `inkan/driver_proc.py` | Separate-process driver: no approver seed, re-derives + verifies, single-use |
 | `inkan/drivers.py` | GitHub/Email/Social/Local safe local-sink drivers (no network) |
 | `inkan/operator_demo.py` | Dogfood demo: gate operator email/post/publish, log proof (`CASE-STUDY.md`) |
+| `inkan/wallet_demo.py` | Default-on wallet-gate proof: fresh-install defaults, attacker input denied, local sink (`WALLET-GATE.md`) |
 | `inkan/crypto.py` | Ed25519 backend: `cryptography` > PyNaCl > pure-Python fallback |
 | `inkan/conformance.py` | Runnable conformance criteria (`CONFORMANCE.md`) |
 | `inkan/denials.py` | Denial code + plain reason + one-step fix (text + structured) |
@@ -177,8 +189,9 @@ with actual output and log proof: `CASE-STUDY.md`.
   OS user deployment is documented in `MIGRATION.md`, not automated.
 - Crypto: audited `cryptography` if installed, else disclosed
   pure-Python prototype fallback (slow, not constant-time).
-- Drivers are safe local sinks (Dir create-only, GitHub/Email/Local
-  records, no network); live API swap is one `execute()` per driver.
+- Drivers are safe local sinks (Dir create-only, GitHub/Email/Wallet/
+  Local records, no network; Wallet holds no seed/key/funds); live
+  API swap is one `execute()` per driver, outside review first.
 - Does not cover: human approving a correctly-displayed harmful action, compromised approver screen/host root, malicious driver, leaks through allowed reads.
 - Prior art exists (CaMeL, TACIT, Tenuo, Cedar, Biscuit, sudo/run0). Claim is the small reviewable combination + runnable attack tests, not novelty of exact-argument approval.
 - Name check done 2026-12-27 (`NAME-CHECK.md`): bare "Inkan" is crowded —

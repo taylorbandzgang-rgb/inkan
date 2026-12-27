@@ -6,6 +6,21 @@ with the complaint quoted, so users can see their report closed.
 
 ## [Unreleased]
 
+### Wallet gate — default / default-on proof
+- `examples/wallet.inkan` shipped defaults: quote `auto`;
+  send/approve-spender `ask owner` (5m, 3/day), closed
+  recipient/spender allowlists, 100-unit cap, no unlimited-approval
+  action. Checker refuses flipping send to `auto` (T-ALLOW/I6).
+- `WalletDriver` local sink (`live=False`, no seed/key/funds/network)
+  with fail-closed field validation (allowlisted-shape address,
+  plain token, positive plain-decimal amount — no sign/exponent/
+  unlimited), enforced at prepare, commit rebuild, and driver.
+- `inkan wallet-demo [--proof FILE]`: fresh-install proof — attacker
+  recipient, over-cap, unlimited approval, self-approval, replay,
+  and post-approval tamper denied + logged; exact approvals record
+  to sink; 0 funds moved. Docs: `WALLET-GATE.md` (limits stated:
+  no live signer/trusted display/blocklist yet).
+
 ### Usability P0 fixes (sysadmin first-run simulation, USABILITY.md)
 - Install: README/MIGRATION lead with clone -> venv -> install ->
   quickstart (PEP 668), pipx alternative, stdlib fallback documented

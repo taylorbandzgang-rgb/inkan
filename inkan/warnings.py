@@ -55,6 +55,11 @@ def policy_warnings(prog):
         if path.startswith("/TODO/") or "TODO" in path:
             out.append(f"resource {name}: TODO path {path!r} -- "
                        f"replace with the real resource")
+        if kind == "Wallet":
+            out.append(f"resource {name}: NOT WIRED -- Wallet driver "
+                       f"is a local sink (live=False, no seed/key/"
+                       f"funds/network); it records the approved "
+                       f"plan and moves no crypto")
         if kind == "Local":
             out.append(f"resource {name}: NOT WIRED -- Local.record "
                        f"only records the approved plan to a local "

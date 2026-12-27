@@ -83,7 +83,13 @@ _RULES = [
      "That request is not waiting (already decided, expired, or wrong "
      "id). List pending approvals and pick a current id.",
      False),
-    (r"driver has no", "driver_missing_op",
+    (r"wallet (amount|token|to|spender)=", "wallet_field_invalid",
+     "Wallet fields fail closed: allowlisted 0x address, plain token "
+     "symbol, positive plain-decimal amount within the policy cap. "
+     "No sign/exponent/unlimited amounts; operator widens policy "
+     "only by signed change.",
+     False),
+    (r"driver has no|wallet driver has no", "driver_missing_op",
      "No driver implements this resource operation yet. See "
      "`inkan doctor` for driver readiness and the live-swap step.",
      False),

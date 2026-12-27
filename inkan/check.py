@@ -28,6 +28,11 @@ OPS = {
         "post": ("write", False),          # public, irreversible
         "draft": ("write", True),
     },
+    "Wallet": {
+        "quote": ("write", True),     # moves nothing, reversible
+        "send": ("write", False),     # crypto transfer is irreversible
+        "approve": ("write", False),  # spender allowance is irreversible
+    },
     "Local": {
         # create-only local record sink (autogen unknown tools);
         # reversibility is per-action policy, checker treats record
@@ -38,7 +43,7 @@ OPS = {
 }
 # argument names that choose a target (Selector position)
 SELECTOR_ARGS = {"to", "name", "path", "file", "account", "recipient",
-                 "channel", "repo"}
+                 "channel", "repo", "spender", "token", "chain"}
 PROTECTED_HINTS = ("inkan", "policy", "keys", "audit.log", ".inkan")
 
 

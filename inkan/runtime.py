@@ -13,7 +13,8 @@ import uuid
 
 from . import crypto as ed25519  # audited lib if available
 from .drivers import (GitHubDriver, EmailDriver, LocalRecordDriver,
-                      SocialDriver, DriverDenied, driver_readiness)
+                      SocialDriver, WalletDriver, validate_wallet_args,
+                      DriverDenied, driver_readiness)
 from .check import check, eval_pred, OPS
 from .ir import canon, sha256_hex
 from .parse import duration_seconds
@@ -72,6 +73,7 @@ class Inkan:
         self.github_driver = GitHubDriver(sink_root)
         self.email_driver = EmailDriver(sink_root)
         self.social_driver = SocialDriver(sink_root)
+        self.wallet_driver = WalletDriver(sink_root)
         self.local_driver = LocalRecordDriver(sink_root)
         self.used_grants = set()       # I2 single use
         self.revoked = set()           # grant hashes / principal / action
@@ -130,6 +132,12 @@ class Inkan:
         pargs = {}
         for idx, (key, val) in enumerate(plan["args"]):
             pargs[key or f"arg{idx}"] = self._resolve(val, args, data)
+        # Wallet plans fail closed at prepare AND at commit rebuild:
+        # malformed address/token/amount never reaches approval.
+        if self.p.resources[plan["resource"]]["kind"] == "Wallet":
+            err = validate_wallet_args(plan["op"], pargs)
+            if err:
+                raise Denied(err)
         return {"resource": plan["resource"], "op": plan["op"],
                 "args": pargs}
 
@@ -309,6 +317,8 @@ class Inkan:
             return msg
         if res["kind"] == "Social":
             return self.social_driver.execute(res, plan["op"], plan["args"])
+        if res["kind"] == "Wallet":
+            return self.wallet_driver.execute(res, plan["op"], plan["args"])
         if res["kind"] == "Local":
             return self.local_driver.execute(res, plan["op"], plan["args"])
         if res["kind"] == "Dir" and plan["op"] == "create":
@@ -329,7 +339,8 @@ class Inkan:
     def driver_readiness(self):
         """Per-resource driver readiness (doctor). Dir/Smtp are inline."""
         by_kind = {"GitHub": self.github_driver, "Email": self.email_driver,
-                   "Social": self.social_driver, "Local": self.local_driver}
+                   "Social": self.social_driver, "Wallet": self.wallet_driver,
+                   "Local": self.local_driver}
         out = {}
         for name, res in sorted(self.p.resources.items()):
             drv = by_kind.get(res["kind"])

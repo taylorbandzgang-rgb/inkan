@@ -132,6 +132,76 @@ class SocialDriver:
         return payload
 
 
+_ADDRESS = re.compile(r"^0x[0-9a-fA-F]{40}$")
+_AMOUNT = re.compile(r"^(0|[1-9][0-9]*)(\.[0-9]{1,18})?$")
+_TOKEN = re.compile(r"^[A-Z][A-Z0-9]{0,15}$")
+
+
+def validate_wallet_args(op, args):
+    """Fail closed on wallet plan fields. Returns error string or None.
+
+    Shared by planner (prepare/commit rebuild) and driver (defense in
+    depth). Amounts are plain positive decimals only: no sign, no
+    exponent, no 'unlimited', no hex -- the shapes drainers use to
+    smuggle a bigger approval past a human-readable screen.
+    """
+    if op not in ("quote", "send", "approve"):
+        return f"wallet driver has no op {op}"
+    target_key = "spender" if op == "approve" else "to"
+    target = str(args.get(target_key, ""))
+    if not _ADDRESS.match(target):
+        return (f"wallet {target_key}={target!r} is not a "
+                f"0x + 40-hex address")
+    token = str(args.get("token", ""))
+    if not _TOKEN.match(token):
+        return f"wallet token={token!r} is not a plain token symbol"
+    amount = str(args.get("amount", ""))
+    if not _AMOUNT.match(amount) or float(amount) <= 0:
+        return (f"wallet amount={amount!r} is not a positive plain "
+                f"decimal (no sign/exponent/unlimited)")
+    return None
+
+
+class WalletDriver:
+    """Local sink for wallet writes. Holds NO seed, NO private key,
+    NO funds; makes NO network call. Records the exact approved plan
+    (quote/send/approve) as a create-only JSON file, live=False.
+
+    A live signer gate replaces execute() with a signer that shows
+    the exact recipient/token/amount on a trusted display and signs
+    only the approved plan hash -- the seed still never enters the
+    agent process. That swap needs outside review; see WALLET-GATE.md.
+    """
+
+    def __init__(self, sink_root=None):
+        self.sink_root = sink_root
+        self.records = []
+
+    def _root(self, resource_path):
+        if self.sink_root:
+            return self.sink_root
+        if resource_path.startswith(("/", ".")):
+            return resource_path
+        base = os.environ.get("INKAN_SINK", ".inkan-sink")
+        return os.path.join(base, "wallet")
+
+    def execute(self, resource, op, args):
+        err = validate_wallet_args(op, args)
+        if err:
+            raise DriverDenied(err)
+        payload = {"driver": "wallet-local-sink", "op": op,
+                   "to": args.get("to"), "spender": args.get("spender"),
+                   "token": args.get("token"),
+                   "amount": str(args.get("amount")),
+                   "funds_moved": 0, "keys_held": False,
+                   "network": False}
+        payload = {k: v for k, v in payload.items() if v is not None}
+        path = _sink_write(self._root(resource["path"]), op, payload)
+        payload = dict(payload, sink_path=path, live=False)
+        self.records.append(payload)
+        return payload
+
+
 class LocalRecordDriver:
     """Generic create-only record driver for autogen'd unknown tools:
     performs the approved plan into a local sink instead of calling
@@ -163,6 +233,7 @@ _DRIVER_OPS = {
     "GitHubDriver": ("create_issue", "comment", "create_draft", "publish"),
     "EmailDriver": ("send", "draft"),
     "SocialDriver": ("post", "draft"),
+    "WalletDriver": ("quote", "send", "approve"),
     "LocalRecordDriver": ("record",),
 }
 
@@ -170,6 +241,7 @@ _LIVE_SWAP = {
     "GitHubDriver": "replace execute() body with GitHub API call sending exactly plan fields; token from env name in policy",
     "EmailDriver": "replace execute() body with SMTP/API send of exactly plan fields; secret from env name in policy",
     "SocialDriver": "replace execute() body with platform API post of exactly plan fields",
+    "WalletDriver": "replace execute() with a signer gate: trusted display of exact recipient/token/amount, sign only the approved plan hash, seed never in the agent process; outside review required before any real funds",
     "LocalRecordDriver": "placeholder: implement a real driver for this resource kind, or keep local-record sink",
 }
 
@@ -209,6 +281,6 @@ def driver_readiness(driver, resource):
         # "ready" = demo can run; it never means production/live.
         "ready": sink_writable is not False,
         "verdict": "demo-ready, not production (local sink, not live)",
-        "not_wired": name == "LocalRecordDriver",
+        "not_wired": name in ("LocalRecordDriver", "WalletDriver"),
         "live_swap_step": _LIVE_SWAP.get(name, "implement execute()"),
     }

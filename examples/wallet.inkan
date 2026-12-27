@@ -1,0 +1,54 @@
+inkan 0.1
+
+// Default / default-on wallet gate -- shipped exactly like this.
+// Fresh install, no settings changed: a quote is reversible (auto);
+// sending crypto or granting a spender allowance is irreversible and
+// always needs the owner's exact-action grant. Recipients and
+// spenders are closed allowlists, amounts are capped by the `when`
+// clause, and there is no unlimited-approval action at all.
+// Demo only: the Wallet driver is a local sink (live=False). It holds
+// no seed, no private key, no funds, and makes no network call.
+// Addresses below are obvious placeholders, not real wallets.
+// Key strings are placeholders, not real keys.
+principal agent = key "ed25519:AGENT"
+approver  owner = key "ed25519:OWNER_PHONE"
+signers 2 of { "ed25519:OWNER_LAPTOP", "ed25519:OWNER_PHONE" }
+
+resource Wallet : Wallet at "local-sink/wallet"
+
+type Recipient = "0x1111111111111111111111111111111111111111" | "0x2222222222222222222222222222222222222222"
+type Spender = "0x3333333333333333333333333333333333333333"
+type Token = "USDC" | "ETH"
+
+action quote_transfer(to: Recipient, token: Token, amount: Text<32>)
+uses write Wallet
+{
+  plan Wallet.quote(to: to, token: token, amount: amount)
+}
+
+action send_crypto(to: Recipient, token: Token, amount: Text<32>)
+uses write Wallet
+{
+  plan Wallet.send(to: to, token: token, amount: amount)
+}
+
+action approve_spender(spender: Spender, token: Token, amount: Text<32>)
+uses write Wallet
+{
+  plan Wallet.approve(spender: spender, token: token, amount: amount)
+}
+
+// Reversible quote: auto, no human needed, moves nothing.
+allow agent quote_transfer(to, token, amount)
+auto limit 50 per 1h
+
+// Irreversible, capped: exact grant from owner, 5m expiry.
+// Amount over the cap matches no rule (default deny); "unlimited"
+// is not a number and also matches no rule.
+allow agent send_crypto(to, token, amount)
+when amount <= "100"
+ask owner expires 5m limit 3 per 1d
+
+allow agent approve_spender(spender, token, amount)
+when amount <= "100"
+ask owner expires 5m limit 3 per 1d
