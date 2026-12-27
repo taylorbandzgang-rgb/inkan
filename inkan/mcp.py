@@ -19,8 +19,10 @@ Stdlib only, like the rest of the prototype.
 """
 import json
 import sys
+import time
 
 from .check import OPS
+from .denials import explain, format_denial
 from .runtime import Denied
 
 SUPPORTED_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -94,7 +96,7 @@ class McpServer:
         self.rt = runtime
         self.principal = principal
         self.approver = approver
-        self.pending_approval = {}   # request_id -> action name
+        self.pending_approval = {}   # request_id -> {action,created_at,rendered}
 
     # -- JSON-RPC plumbing ---------------------------------------------
     def handle(self, msg):
@@ -156,22 +158,23 @@ class McpServer:
         want = {q["name"] for q in self.rt.p.actions[name]["params"]}
         extra = set(args) - want
         if extra:
-            return _tool_error(f"denied: unexpected arguments "
-                               f"{sorted(extra)}")
+            return _tool_denial(f"unexpected arguments {sorted(extra)}")
         bad = [k for k, v in args.items() if not isinstance(v, str)]
         if bad:
-            return _tool_error(f"denied: arguments must be strings: "
-                               f"{sorted(bad)}")
+            return _tool_denial(
+                f"arguments must be strings: {sorted(bad)}")
         try:
             rid = self.rt.prepare(self.principal, name, args)
         except (Denied, OSError, KeyError) as e:
-            return _tool_error(f"denied: {e}")
+            return _tool_denial(str(e))
         prep = self.rt.pending[rid]
         if prep["rule"]["mode"]["kind"] == "auto":
             return self._commit(rid, self.rt.auto_grant(rid))
         # ask rule: human grant, out of band only
         if self.approver is None:
-            self.pending_approval[rid] = name
+            self.pending_approval[rid] = {
+                "action": name, "created_at": time.time(),
+                "rendered": self.rt.render_for_approval(rid)}
             return _tool_result(
                 f"pending_approval: request {rid} ({name}) is waiting "
                 f"for a human to approve the exact action. Nothing "
@@ -179,14 +182,14 @@ class McpServer:
         rendered = self.rt.render_for_approval(rid)
         if not self.approver(rendered):
             self.rt.pending.pop(rid, None)
-            return _tool_error("denied: human rejected the exact action")
+            return _tool_denial("human rejected the exact action")
         return self._commit(rid, self.rt.approve(rid))
 
     def _commit(self, rid, grant):
         try:
             result = self.rt.commit(rid, grant)
         except (Denied, OSError, KeyError) as e:
-            return _tool_error(f"denied: {e}")
+            return _tool_denial(str(e))
         return _tool_result("done: " + json.dumps(result, sort_keys=True))
 
     # -- operator side (NOT exposed over MCP) ---------------------------
@@ -217,6 +220,14 @@ def _tool_result(text, is_error=False):
 
 def _tool_error(text):
     return _tool_result(text, is_error=True)
+
+
+def _tool_denial(message):
+    """Denial with stable code + fix suggestion, text and structured."""
+    d = explain(message)
+    result = _tool_result(format_denial(message), is_error=True)
+    result["structuredContent"] = {"denial": d}
+    return result
 
 
 def _loads_strict(line):

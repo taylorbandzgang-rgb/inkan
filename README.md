@@ -27,6 +27,9 @@ python3 -m inkan.cli quickstart
 python3 -m inkan.cli autogen examples/tools.json -o policy.inkan
 python3 -m inkan.cli operator-demo   # Bob-style dogfood, see CASE-STUDY.md
 python3 -m inkan.cli conformance
+python3 -m inkan.cli doctor examples/demo.inkan  # driver readiness
+python3 -m inkan.cli latency --n 5 --budget-ms 50  # p50/p95 vs budget
+python3 -m inkan.cli phone-demo  # pending approval card (local)
 python3 -m unittest discover -s tests -v
 ```
 
@@ -84,6 +87,10 @@ with actual output and log proof: `CASE-STUDY.md`.
 | `inkan/operator_demo.py` | Dogfood demo: gate operator email/post/publish, log proof (`CASE-STUDY.md`) |
 | `inkan/crypto.py` | Ed25519 backend: `cryptography` > PyNaCl > pure-Python fallback |
 | `inkan/conformance.py` | Runnable conformance criteria (`CONFORMANCE.md`) |
+| `inkan/denials.py` | Denial code + plain reason + one-step fix (text + structured) |
+| `inkan/latency.py` | End-to-end latency p50/p95 vs budget, backend named |
+| `inkan/phone.py` | Phone-sized pending-approval cards (local, read-only HTML) |
+| `CHANGELOG.md` | Changelog + weekly user-complaint template |
 | `inkan/stubgen.py` | MCP tool schema -> `.inkan` action stubs (no allow rules) |
 | `tests/test_inkan.py` | Attack tests (toy vs Inkan), checker rejects, invariants I1–I8 |
 | `tests/test_mcp.py` | MCP protocol/call/stdio tests + stub generator |
@@ -110,4 +117,4 @@ with actual output and log proof: `CASE-STUDY.md`.
 
 ## Next
 
-Approver UX on a second device (P3), live GitHub/Email drivers, TLA+ model of I1–I5, property/fuzz tests, outside review before any real secret. Roadmap: `NEXT.md`. Spec: Domenic's `Writ_v0.1` docx (Inkan v0.1).
+Signed phone approver app (local card queue exists), live GitHub/Email drivers, TLA+ model of I1–I5, property/fuzz tests, outside review before any real secret. Roadmap: `NEXT.md`. Spec: Domenic's `Writ_v0.1` docx (Inkan v0.1).

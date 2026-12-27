@@ -244,6 +244,52 @@ def main(argv=None):
         else:
             print(src)
         return 0
+    if argv and argv[0] == "doctor" and len(argv) == 2:
+        # Driver readiness + crypto backend, no network/secrets read.
+        from . import crypto
+        rt = _load_runtime(argv[1])
+        print(f"crypto backend: {crypto.backend_name()}"
+              f"{'' if crypto.is_audited() else '  (fix: pip install -e .[crypto])'}")
+        for name, r in rt.driver_readiness().items():
+            print(f"{name}: {r['driver']} ops={','.join(r['ops'])} "
+                  f"live={r['live']} ready={r['ready']} mode={r['mode']}")
+            print(f"   live swap: {r['live_swap_step']}")
+        return 0
+    if argv and argv[0] == "latency":
+        # latency [--n N] [--budget-ms MS]
+        from .latency import bench_auto_commit, format_report
+        n, budget, rest = 5, None, argv[1:]
+        while rest:
+            if rest[0] == "--n" and len(rest) > 1:
+                n, rest = int(rest[1]), rest[2:]
+            elif rest[0] == "--budget-ms" and len(rest) > 1:
+                budget, rest = float(rest[1]), rest[2:]
+            else:
+                print(f"unknown option {rest[0]}", file=sys.stderr)
+                return 2
+        rep = bench_auto_commit(n=n, budget_ms=budget)
+        print(format_report(rep))
+        return 0 if rep.get("within_budget", True) else 1
+    if argv and argv[0] == "phone-demo":
+        # Pending ask-request rendered as a phone approval card (local).
+        from .mcp import McpServer
+        from .phone import PhoneApprover
+        with tempfile.TemporaryDirectory() as td:
+            reports, scratch = os.path.join(td, "reports"), os.path.join(td, "scratch")
+            os.makedirs(os.path.join(reports, "weekly")); os.makedirs(scratch)
+            with open(os.path.join(reports, "weekly", "q1.txt"), "w") as f:
+                f.write("Q1 numbers")
+            srv = McpServer(make_runtime(reports, scratch))
+            r = srv.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                            "params": {"name": "send_report", "arguments":
+                                       {"to": "ops@example.com",
+                                        "file": "weekly/q1.txt"}}})
+            print(r["result"]["content"][0]["text"])
+            print(PhoneApprover(srv).render_text())
+            rid = next(iter(srv.pending_approval))
+            print("operator approves from phone queue:",
+                  PhoneApprover(srv).approve(rid)["to"])
+        return 0
     if argv and argv[0] == "conformance":
         from .conformance import main as conformance_main
         return conformance_main()
@@ -269,6 +315,8 @@ def main(argv=None):
     print("usage: python -m inkan.cli quickstart | conformance | "
           "check <file.inkan> | demo | mcp-demo | operator-demo | "
           "mcp <file.inkan> [--principal NAME] [--approve tty|pending] | "
+          "doctor <file.inkan> | latency [--n N] [--budget-ms MS] | "
+          "phone-demo | "
           "autogen <tools.json> [-o policy.inkan] [--repo owner/repo] | "
           "stubgen <tools.json>")
     return 2

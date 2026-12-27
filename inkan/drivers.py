@@ -151,3 +151,56 @@ class LocalRecordDriver:
         payload = dict(payload, sink_path=path, live=False)
         self.records.append(payload)
         return payload
+
+
+# -- driver readiness ---------------------------------------------------
+# Complaint fix: "drivers missing" -- say exactly what each driver can
+# do today, whether its sink is writable, and the one live-swap step.
+# Secret *values* are never read; only env-var names from policy are
+# checked for presence.
+
+_DRIVER_OPS = {
+    "GitHubDriver": ("create_issue", "comment", "create_draft", "publish"),
+    "EmailDriver": ("send", "draft"),
+    "SocialDriver": ("post", "draft"),
+    "LocalRecordDriver": ("record",),
+}
+
+_LIVE_SWAP = {
+    "GitHubDriver": "replace execute() body with GitHub API call sending exactly plan fields; token from env name in policy",
+    "EmailDriver": "replace execute() body with SMTP/API send of exactly plan fields; secret from env name in policy",
+    "SocialDriver": "replace execute() body with platform API post of exactly plan fields",
+    "LocalRecordDriver": "placeholder: implement a real driver for this resource kind, or keep local-record sink",
+}
+
+
+def driver_readiness(driver, resource):
+    """Readiness dict for one driver+resource. No network, no secrets."""
+    name = type(driver).__name__
+    root = None
+    try:
+        root = driver._root(resource["path"]) if hasattr(driver, "_root") \
+            else (driver.sink_root or resource["path"])
+    except Exception:
+        root = None
+    sink_writable = None
+    if root:
+        probe = root
+        while probe and not os.path.exists(probe):
+            probe = os.path.dirname(probe)
+        sink_writable = bool(probe and os.access(probe, os.W_OK))
+    secret_env = resource.get("secret")
+    return {
+        "driver": name,
+        "resource_kind": resource["kind"],
+        "ops": list(_DRIVER_OPS.get(name, ())),
+        "live": False,
+        "mode": "local-sink (no network)",
+        "sink_root": root,
+        "sink_writable": sink_writable,
+        "secret_env_name": secret_env,
+        "secret_env_present": (secret_env in os.environ)
+        if secret_env else None,
+        "ready": sink_writable is not False,
+        "live_swap_step": _LIVE_SWAP.get(name, "implement execute()"),
+    }

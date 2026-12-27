@@ -13,7 +13,7 @@ import uuid
 
 from . import crypto as ed25519  # audited lib if available
 from .drivers import (GitHubDriver, EmailDriver, LocalRecordDriver,
-                      SocialDriver, DriverDenied)
+                      SocialDriver, DriverDenied, driver_readiness)
 from .check import check, eval_pred, OPS
 from .ir import canon, sha256_hex
 from .parse import duration_seconds
@@ -100,9 +100,8 @@ class Inkan:
             return args.get(val[1], val[1])
         raise Denied(f"bad value {val}")
 
-    def _build_plan(self, action, args):
+    def _validate_args(self, action, args):
         a = self.p.actions[action]
-        # type checks: enum types and Path<Resource> confinement (name only)
         for q in a["params"]:
             if q["name"] not in args:
                 raise Denied(f"missing argument {q['name']}")
@@ -113,6 +112,10 @@ class Inkan:
             if q["type"] == "Text" and q["arg"] and \
                     len(str(args[q["name"]])) > int(q["arg"]):
                 raise Denied(f"{q['name']} exceeds Text<{q['arg']}>")
+
+    def _build_plan(self, action, args):
+        a = self.p.actions[action]
+        self._validate_args(action, args)
         data = {}
         for lt in a["lets"]:
             res = self.p.resources[lt["resource"]]
@@ -150,6 +153,9 @@ class Inkan:
             raise Denied(f"unknown action {action}")
         if principal in self.revoked or action in self.revoked:
             raise Denied("revoked")
+        # Precise denial first: enum/Text type errors name the field
+        # and allowed type instead of a generic no-allow-rule.
+        self._validate_args(action, args)
         rule = None
         for r in self.p.allows:
             if r["principal"] == principal and r["action"] == action \
@@ -318,3 +324,23 @@ class Inkan:
                 f.write(str(text))
             return {"created": path}
         raise Denied(f"driver has no {res['kind']}.{plan['op']}")
+
+
+    def driver_readiness(self):
+        """Per-resource driver readiness (doctor). Dir/Smtp are inline."""
+        by_kind = {"GitHub": self.github_driver, "Email": self.email_driver,
+                   "Social": self.social_driver, "Local": self.local_driver}
+        out = {}
+        for name, res in sorted(self.p.resources.items()):
+            drv = by_kind.get(res["kind"])
+            if drv is None:
+                out[name] = {"driver": "inline", "resource_kind": res["kind"],
+                             "ops": ["create"] if res["kind"] == "Dir" else ["send"],
+                             "live": False, "mode": "local sink / confined dir",
+                             "ready": True,
+                             "live_swap_step": ("Dir is already real (confined, create-only)"
+                                                if res["kind"] == "Dir" else
+                                                "Smtp send is a sink until an SMTP driver lands")}
+            else:
+                out[name] = driver_readiness(drv, res)
+        return out
