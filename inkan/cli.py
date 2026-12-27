@@ -521,6 +521,10 @@ def build_parser():
             "default-on wallet gate proof (local sink, no funds)")
     p.add_argument("--proof", metavar="FILE",
                    help="write machine-readable log proof JSON")
+    p = add("pdoge-wallet-demo", None,
+            "PDOGE pBTC wallet proof, local test only (no funds/RPC)")
+    p.add_argument("--proof", metavar="FILE",
+                   help="write machine-readable log proof JSON")
     add("conformance", lambda a: __import__(
         "inkan.conformance", fromlist=["main"]).main(),
         "run conformance criteria (PASS/WARN/FAIL)")
@@ -642,6 +646,10 @@ def main(argv=None):
         if args.cmd == "wallet-demo":
             from .wallet_demo import main as wallet_main
             return wallet_main(
+                ["--proof", args.proof] if args.proof else [])
+        if args.cmd == "pdoge-wallet-demo":
+            from .pdoge_wallet_demo import main as pdoge_main
+            return pdoge_main(
                 ["--proof", args.proof] if args.proof else [])
         return args.fn(args)
     except (ValueError, ParseError, CheckError, Denied, OSError) as e:

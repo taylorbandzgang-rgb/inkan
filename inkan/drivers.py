@@ -134,7 +134,9 @@ class SocialDriver:
 
 _ADDRESS = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _AMOUNT = re.compile(r"^(0|[1-9][0-9]*)(\.[0-9]{1,18})?$")
-_TOKEN = re.compile(r"^[A-Z][A-Z0-9]{0,15}$")
+# Mixed case is real (pBTC); policy types still pin the exact symbol.
+_TOKEN = re.compile(r"^[A-Za-z][A-Za-z0-9]{0,15}$")
+_CHAIN = re.compile(r"^[1-9][0-9]{0,18}$")
 
 
 def validate_wallet_args(op, args):
@@ -159,6 +161,15 @@ def validate_wallet_args(op, args):
     if not _AMOUNT.match(amount) or float(amount) <= 0:
         return (f"wallet amount={amount!r} is not a positive plain "
                 f"decimal (no sign/exponent/unlimited)")
+    # Optional chain/contract selectors, when a policy declares them,
+    # are validated here too -- never silently ignored. (PDOGE proof:
+    # chain 42069 + pBTC contract are bound into the grant hash; the
+    # driver must not record a plan it cannot attribute to a chain.)
+    if "chain" in args and not _CHAIN.match(str(args["chain"])):
+        return f"wallet chain={args['chain']!r} is not a plain chain id"
+    if "contract" in args and not _ADDRESS.match(str(args["contract"])):
+        return (f"wallet contract={args['contract']!r} is not a "
+                f"0x + 40-hex address")
     return None
 
 
@@ -190,6 +201,8 @@ class WalletDriver:
         if err:
             raise DriverDenied(err)
         payload = {"driver": "wallet-local-sink", "op": op,
+                   "chain": args.get("chain"),
+                   "contract": args.get("contract"),
                    "to": args.get("to"), "spender": args.get("spender"),
                    "token": args.get("token"),
                    "amount": str(args.get("amount")),

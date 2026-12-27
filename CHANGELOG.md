@@ -6,6 +6,19 @@ with the complaint quoted, so users can see their report closed.
 
 ## [Unreleased]
 
+### PDOGE pBTC wallet proof — local test only + sysadmin review
+- `examples/pdoge-wallet.inkan`: chain `42069`, token `pBTC`, and
+  token contract are closed types bound into every grant; 1 pBTC
+  per-action cap; placeholder addresses only. `inkan
+  pdoge-wallet-demo [--proof FILE]` proves wrong-chain/wrong-token/
+  fake-contract/attacker/over-cap/unlimited/replay/tamper denials
+  against a local sink — no keys/funds/RPC/deploy. Review +
+  live-funds NO-GO checklist: `PDOGE-WALLET-REVIEW.md`.
+- Sysadmin fixes found by that review: cap comparison is Decimal
+  (float rounded `1.0000000000000001` to the cap), token symbols
+  may be mixed-case (`pBTC`), chain/contract selectors are
+  validated and recorded instead of silently ignored.
+
 ### Wallet gate — default / default-on proof
 - `examples/wallet.inkan` shipped defaults: quote `auto`;
   send/approve-spender `ask owner` (5m, 3/day), closed

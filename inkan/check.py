@@ -43,7 +43,8 @@ OPS = {
 }
 # argument names that choose a target (Selector position)
 SELECTOR_ARGS = {"to", "name", "path", "file", "account", "recipient",
-                 "channel", "repo", "spender", "token", "chain"}
+                 "channel", "repo", "spender", "token", "chain",
+                 "contract"}
 PROTECTED_HINTS = ("inkan", "policy", "keys", "audit.log", ".inkan")
 
 
@@ -160,8 +161,11 @@ def eval_pred(pred, args) -> bool:
     if op == "matches":
         return fnmatch.fnmatch(str(val), lit)
     if op == "<=":
+        # Decimal, never float: float("1.0000000000000001") == 1.0
+        # would smuggle an over-cap amount past a wallet cap.
+        from decimal import Decimal, InvalidOperation
         try:
-            return float(val) <= float(lit)
-        except ValueError:
+            return Decimal(str(val)) <= Decimal(lit)
+        except InvalidOperation:
             return False
     return False

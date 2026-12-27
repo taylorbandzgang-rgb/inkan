@@ -135,6 +135,12 @@ recipient, over-cap, unlimited approval, self-approval, replay, and
 post-approval tamper are all denied and logged, while exact
 owner-approved actions record to a local sink (`live=False`, no
 seed/key/funds/network). Write-up + honest limits: `WALLET-GATE.md`.
+PDOGE-specific local proof: `examples/pdoge-wallet.inkan` pins chain
+`42069` + token `pBTC` + token contract as closed types (1 pBTC cap,
+placeholder addresses); `inkan pdoge-wallet-demo` proves
+wrong-chain/wrong-token/fake-contract denials with 0 funds/RPC/deploy.
+Sysadmin adversarial review + live-funds NO-GO checklist:
+`PDOGE-WALLET-REVIEW.md`.
 
 ## Dogfood case study
 
@@ -161,6 +167,7 @@ with actual output and log proof: `CASE-STUDY.md`.
 | `inkan/drivers.py` | GitHub/Email/Social/Local safe local-sink drivers (no network) |
 | `inkan/operator_demo.py` | Dogfood demo: gate operator email/post/publish, log proof (`CASE-STUDY.md`) |
 | `inkan/wallet_demo.py` | Default-on wallet-gate proof: fresh-install defaults, attacker input denied, local sink (`WALLET-GATE.md`) |
+| `inkan/pdoge_wallet_demo.py` | PDOGE pBTC local-test proof: chain/token/contract pinned, 15 denials, 0 funds/RPC/deploy (`PDOGE-WALLET-REVIEW.md`) |
 | `inkan/crypto.py` | Ed25519 backend: `cryptography` > PyNaCl > pure-Python fallback |
 | `inkan/conformance.py` | Runnable conformance criteria (`CONFORMANCE.md`) |
 | `inkan/denials.py` | Denial code + plain reason + one-step fix (text + structured) |

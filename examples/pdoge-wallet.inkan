@@ -1,0 +1,57 @@
+inkan 0.1
+
+// PDOGE pBTC wallet gate -- LOCAL TEST ONLY, shipped as a proof.
+// Inkan is NOT installed on the PDOGE chain and this deploys
+// nothing: it is an off-chain gate in front of a signer that does
+// not exist yet. The Wallet driver is a local sink (live=False):
+// no seed, no private key, no funds, no RPC, no network.
+// Every address below is an obvious placeholder, NOT Domenic's
+// wallet, NOT the real pBTC contract, NOT a real recipient/spender.
+// Chain, token, and token contract are closed types, so a plan for
+// Ethereum mainnet (chain 1), native PDOGE gas, or a fake pBTC
+// contract cannot even be prepared under this policy.
+// Key strings are placeholders, not real keys.
+principal agent = key "ed25519:AGENT"
+approver  domenic = key "ed25519:DOMENIC_PHONE"
+signers 2 of { "ed25519:DOMENIC_LAPTOP", "ed25519:DOMENIC_PHONE" }
+
+resource PdogeWallet : Wallet at "local-sink/pdoge-wallet"
+
+type Chain = "42069"
+type Token = "pBTC"
+type TokenContract = "0x4444444444444444444444444444444444444444"
+type Recipient = "0x1111111111111111111111111111111111111111" | "0x2222222222222222222222222222222222222222"
+type Spender = "0x3333333333333333333333333333333333333333"
+
+action quote_pbtc(chain: Chain, token: Token, contract: TokenContract, to: Recipient, amount: Text<32>)
+uses write PdogeWallet
+{
+  plan PdogeWallet.quote(chain: chain, token: token, contract: contract, to: to, amount: amount)
+}
+
+action send_pbtc(chain: Chain, token: Token, contract: TokenContract, to: Recipient, amount: Text<32>)
+uses write PdogeWallet
+{
+  plan PdogeWallet.send(chain: chain, token: token, contract: contract, to: to, amount: amount)
+}
+
+action approve_pbtc_spender(chain: Chain, token: Token, contract: TokenContract, spender: Spender, amount: Text<32>)
+uses write PdogeWallet
+{
+  plan PdogeWallet.approve(chain: chain, token: token, contract: contract, spender: spender, amount: amount)
+}
+
+// Reversible quote: auto, moves nothing, still bound to PDOGE/pBTC.
+allow agent quote_pbtc(chain, token, contract, to, amount)
+auto limit 50 per 1h
+
+// Irreversible: Domenic's exact-action grant, 5m expiry, 3/day.
+// Cap is 1 pBTC per action in this test policy; over-cap (even by
+// float-rounding dust) matches no rule. No unlimited action exists.
+allow agent send_pbtc(chain, token, contract, to, amount)
+when amount <= "1"
+ask domenic expires 5m limit 3 per 1d
+
+allow agent approve_pbtc_spender(chain, token, contract, spender, amount)
+when amount <= "1"
+ask domenic expires 5m limit 3 per 1d
