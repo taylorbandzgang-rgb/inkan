@@ -20,14 +20,17 @@ class; report anything new privately to maintainers first.
 ## Quick start
 
 ```sh
-python3 -m inkan.cli check examples/demo.inkan
-python3 -m inkan.cli demo          # poisoned-README demo, local mail sink
-python3 -m inkan.cli mcp-demo      # same demo through the MCP adapter
-python3 -m inkan.cli stubgen examples/tools.json   # MCP schema -> stubs
+pip install -e '.[crypto]'        # audited Ed25519 (optional)
+inkan quickstart                  # autogen + check + demo + conformance
+# or stdlib-only, no install:
+python3 -m inkan.cli quickstart
+python3 -m inkan.cli autogen examples/tools.json -o policy.inkan
+python3 -m inkan.cli conformance
 python3 -m unittest discover -s tests -v
 ```
 
-No dependencies (Python 3.12 stdlib only). 39 tests.
+Stdlib-only by default (Python 3.12); `cryptography` extra swaps in
+audited Ed25519. Migration guide: `MIGRATION.md`.
 
 ## MCP adapter (P0)
 
@@ -48,9 +51,11 @@ python3 -m inkan.cli mcp examples/demo.inkan --approve tty
   out of band (callback / tty / operator queue) or return
   `pending_approval` and write nothing. Policy denials are tool
   results with `isError: true`; unknown tools are JSON-RPC errors.
-- `stubgen` turns an existing MCP server's `tools/list` JSON into
-  `.inkan` action stubs with operator TODOs and **no allow rules**
-  (default deny until a human writes them).
+- `autogen` turns an existing MCP server's `tools/list` JSON into a
+  complete check-passing policy: reads skipped, irreversible `ask`,
+  reversible `auto`, unknown writes `ask` (fail closed). Operator
+  reviews classification/selectors instead of authoring a language.
+  (`stubgen` remains for hand-authored policies.)
 
 ## What's here
 
@@ -63,6 +68,11 @@ python3 -m inkan.cli mcp examples/demo.inkan --approve tty
 | `inkan/ed25519.py` | Pure-Python Ed25519 (RFC 8032 test vector in tests) — prototype only, not constant-time |
 | `inkan/toy.py` | Deliberately flawed toy host — attacks succeed here |
 | `inkan/mcp.py` | MCP stdio adapter: actions as tools, approval out of band only |
+| `inkan/autogen.py` | MCP schema -> complete check-passing policy (ask/auto by reversibility) |
+| `inkan/driver_proc.py` | Separate-process driver: no approver seed, re-derives + verifies, single-use |
+| `inkan/drivers.py` | GitHub/Email/Local safe local-sink drivers (no network) |
+| `inkan/crypto.py` | Ed25519 backend: `cryptography` > PyNaCl > pure-Python fallback |
+| `inkan/conformance.py` | Runnable conformance criteria (`CONFORMANCE.md`) |
 | `inkan/stubgen.py` | MCP tool schema -> `.inkan` action stubs (no allow rules) |
 | `tests/test_inkan.py` | Attack tests (toy vs Inkan), checker rejects, invariants I1–I8 |
 | `tests/test_mcp.py` | MCP protocol/call/stdio tests + stub generator |
@@ -77,13 +87,16 @@ python3 -m inkan.cli mcp examples/demo.inkan --approve tty
 
 ## Honest limits (v0.1 prototype)
 
-- One process with separate objects/keys — not yet separate OS users/processes.
-- Pure-Python Ed25519 is slow and not constant-time; swap in `cryptography` for real use.
-- Dir driver: create-only (never overwrites). Mail driver: local sink, no real SMTP.
+- Driver runs in a separate process with no approver seed; separate
+  OS user deployment is documented in `MIGRATION.md`, not automated.
+- Crypto: audited `cryptography` if installed, else disclosed
+  pure-Python prototype fallback (slow, not constant-time).
+- Drivers are safe local sinks (Dir create-only, GitHub/Email/Local
+  records, no network); live API swap is one `execute()` per driver.
 - Does not cover: human approving a correctly-displayed harmful action, compromised approver screen/host root, malicious driver, leaks through allowed reads.
 - Prior art exists (CaMeL, TACIT, Tenuo, Cedar, Biscuit, sudo/run0). Claim is the small reviewable combination + runnable attack tests, not novelty of exact-argument approval.
 - Check the name "Inkan" for package/trademark conflicts before publishing.
 
 ## Next
 
-Separate processes/users + real crypto (P1), more drivers (P2), approver UX (P3), TLA+ model of I1–I5, property/fuzz tests, outside review before any real secret. Roadmap: `NEXT.md`. Spec: Domenic's `Writ_v0.1` docx (Inkan v0.1).
+Approver UX on a second device (P3), live GitHub/Email drivers, TLA+ model of I1–I5, property/fuzz tests, outside review before any real secret. Roadmap: `NEXT.md`. Spec: Domenic's `Writ_v0.1` docx (Inkan v0.1).

@@ -14,6 +14,22 @@ OPS = {
     "Smtp": {
         "send": ("write", False),     # email is irreversible
     },
+    "Email": {
+        "send": ("write", False),
+        "draft": ("write", True),     # unsent draft is reversible
+    },
+    "GitHub": {
+        "create_issue": ("write", False),  # public, notifications sent
+        "comment": ("write", False),
+        "create_draft": ("write", True),
+    },
+    "Local": {
+        # create-only local record sink (autogen unknown tools);
+        # reversibility is per-action policy, checker treats record
+        # as reversible-capable and autogen only autos reversible
+        # classifications -- unknown writes get ask rules.
+        "record": ("write", True),
+    },
 }
 # argument names that choose a target (Selector position)
 SELECTOR_ARGS = {"to", "name", "path", "file", "account", "recipient"}

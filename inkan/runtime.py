@@ -11,7 +11,8 @@ import os
 import time
 import uuid
 
-from . import ed25519
+from . import crypto as ed25519  # audited lib if available
+from .drivers import GitHubDriver, EmailDriver, LocalRecordDriver, DriverDenied
 from .check import check, eval_pred, OPS
 from .ir import canon, sha256_hex
 from .parse import duration_seconds
@@ -57,8 +58,9 @@ class AuditLog:
 
 
 class Inkan:
-    def __init__(self, program, *, approver_seed, approver_pk,
-                 log_seed, log_pk, mail_sink=None, protected_paths=()):
+    def __init__(self, program, *, approver_seed=None, approver_pk,
+                 log_seed, log_pk, mail_sink=None, protected_paths=(),
+                 sink_root=None):
         check(program, protected_paths=protected_paths)
         self.p = program
         self.policy_hash = sha256_hex(canon(self._policy_ir()))
@@ -66,6 +68,9 @@ class Inkan:
         self.log = AuditLog(log_seed, log_pk)
         self.log_pk = log_pk
         self.mail_sink = mail_sink if mail_sink is not None else []
+        self.github_driver = GitHubDriver(sink_root)
+        self.email_driver = EmailDriver(sink_root)
+        self.local_driver = LocalRecordDriver(sink_root)
         self.used_grants = set()       # I2 single use
         self.revoked = set()           # grant hashes / principal / action
         self.rate = {}                 # (principal,action) -> [timestamps]
@@ -199,6 +204,8 @@ class Inkan:
         """Human grant: signature over {h, not_after}. Approver key only."""
         prep = self.pending[request_id]
         rule = prep["rule"]
+        if self.approver_seed is None:
+            raise Denied("this process holds no approver key")
         if rule["mode"]["kind"] != "ask":
             raise Denied("auto rule needs no human grant")
         not_after = int(time.time()) + duration_seconds(rule["mode"]["expires"])
@@ -286,6 +293,14 @@ class Inkan:
                    "body": plan["args"].get("body")}
             self.mail_sink.append(msg)
             return msg
+        if res["kind"] == "GitHub":
+            return self.github_driver.execute(res, plan["op"], plan["args"])
+        if res["kind"] == "Email":
+            msg = self.email_driver.execute(res, plan["op"], plan["args"])
+            self.mail_sink.append(msg)
+            return msg
+        if res["kind"] == "Local":
+            return self.local_driver.execute(res, plan["op"], plan["args"])
         if res["kind"] == "Dir" and plan["op"] == "create":
             rel = plan["args"].get("name") or plan["args"].get("arg0")
             text = plan["args"].get("text") or plan["args"].get("arg1", "")

@@ -3,7 +3,7 @@ import os
 import sys
 import tempfile
 
-from . import ed25519
+from . import crypto as ed25519
 from .check import check
 from .parse import parse
 from .runtime import Inkan, Denied
@@ -219,14 +219,55 @@ def main(argv=None):
               file=sys.stderr)
         return serve_stdio(McpServer(rt, principal=principal,
                                      approver=approver))
+    if argv and argv[0] == "autogen" and len(argv) >= 2:
+        # autogen <tools.json> [-o policy.inkan] [--repo owner/repo]
+        from .autogen import policy_from_json
+        out_path, repo, rest = None, "owner/repo", argv[2:]
+        while rest:
+            if rest[0] == "-o" and len(rest) > 1:
+                out_path, rest = rest[1], rest[2:]
+            elif rest[0] == "--repo" and len(rest) > 1:
+                repo, rest = rest[1], rest[2:]
+            else:
+                print(f"unknown option {rest[0]}", file=sys.stderr)
+                return 2
+        with open(argv[1]) as f:
+            src = policy_from_json(f.read(), repo=repo)
+        check(parse(src))  # generated policy must pass as-is
+        if out_path:
+            with open(out_path, "w") as f:
+                f.write(src)
+            print(f"wrote {out_path} (check ok; review before use)")
+        else:
+            print(src)
+        return 0
+    if argv and argv[0] == "conformance":
+        from .conformance import main as conformance_main
+        return conformance_main()
+    if argv and argv[0] == "quickstart":
+        # One command: autogen from the example MCP schema, check it,
+        # run the poisoned-README demo, run conformance.
+        from .autogen import policy_from_json
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(here, "examples", "tools.json")) as f:
+            src = policy_from_json(f.read())
+        check(parse(src))
+        print("1. autogen policy from examples/tools.json: check ok")
+        print("2. poisoned-README demo:")
+        demo()
+        print("3. conformance:")
+        from .conformance import main as conformance_main
+        return conformance_main()
     if argv and argv[0] == "stubgen" and len(argv) == 2:
         from .stubgen import stub_from_json
         with open(argv[1]) as f:
             print(stub_from_json(f.read()))
         return 0
-    print("usage: python -m inkan.cli check <file.inkan> | demo | "
-          "mcp-demo | mcp <file.inkan> [--principal NAME] "
-          "[--approve tty|pending] | stubgen <tools.json>")
+    print("usage: python -m inkan.cli quickstart | conformance | "
+          "check <file.inkan> | demo | mcp-demo | "
+          "mcp <file.inkan> [--principal NAME] [--approve tty|pending] | "
+          "autogen <tools.json> [-o policy.inkan] [--repo owner/repo] | "
+          "stubgen <tools.json>")
     return 2
 
 
