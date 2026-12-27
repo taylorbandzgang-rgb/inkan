@@ -196,7 +196,7 @@ class WalletDriver:
         base = os.environ.get("INKAN_SINK", ".inkan-sink")
         return os.path.join(base, "wallet")
 
-    def execute(self, resource, op, args):
+    def execute(self, resource, op, args, context=None):
         err = validate_wallet_args(op, args)
         if err:
             raise DriverDenied(err)

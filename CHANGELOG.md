@@ -6,6 +6,16 @@ with the complaint quoted, so users can see their report closed.
 
 ## [Unreleased]
 
+### Approval solution rehearsal — signer + persistence + trusted approver
+- `inkan rehearsal-demo [--proof FILE]`: worthless `TEST` token,
+  fake signer (`live=False`, no EVM key/funds/RPC). Trusted approver
+  renders/signs only strict canonical bytes with pinned policy hash
+  + allowlists (blind yes cannot sign); rehearsal signer re-verifies
+  the exact grant, exact base units, persistent nonce; fsynced
+  hash-chained journal (`inkan/state.py`) makes used grants, rate,
+  revocation, aggregate exposure and audit log survive restart,
+  corrupt journal fails closed. Design/limits: `APPROVAL-SOLUTION.md`.
+
 ### PDOGE pBTC wallet proof — local test only + sysadmin review
 - `examples/pdoge-wallet.inkan`: chain `42069`, token `pBTC`, and
   token contract are closed types bound into every grant; 1 pBTC

@@ -25,9 +25,11 @@ class Denied(Exception):
 
 
 class AuditLog:
-    def __init__(self, signer_seed, signer_pk):
-        self.entries = []
+    def __init__(self, signer_seed, signer_pk, entries=None,
+                 on_append=None):
+        self.entries = list(entries or [])
         self.seed, self.pk = signer_seed, signer_pk
+        self.on_append = on_append
 
     def append(self, typ, request_id, h, body):
         prev = self.entries[-1]["hash"] if self.entries else "0" * 64
@@ -35,6 +37,8 @@ class AuditLog:
                  "type": typ, "request_id": request_id, "h": h,
                  "body": body, "prev": prev}
         entry["hash"] = sha256_hex(canon(entry))
+        if self.on_append is not None:
+            self.on_append(entry)  # fsynced journal before visible
         self.entries.append(entry)
         return entry
 
@@ -62,23 +66,42 @@ class AuditLog:
 class Inkan:
     def __init__(self, program, *, approver_seed=None, approver_pk,
                  log_seed, log_pk, mail_sink=None, protected_paths=(),
-                 sink_root=None):
+                 sink_root=None, state_store=None, wallet_driver=None,
+                 aggregate_cap=None, aggregate_window_s=86400):
         check(program, protected_paths=protected_paths)
         self.p = program
         self.policy_hash = sha256_hex(canon(self._policy_ir()))
         self.approver_seed, self.approver_pk = approver_seed, approver_pk
-        self.log = AuditLog(log_seed, log_pk)
+        self.state_store = state_store
+        self.aggregate_cap = aggregate_cap
+        self.aggregate_window_s = aggregate_window_s
+        snap = state_store.snapshot(self.policy_hash) \
+            if state_store is not None else None
+        self.log = AuditLog(
+            log_seed, log_pk,
+            entries=snap["log_entries"] if snap else None,
+            on_append=(lambda e: state_store.append("log", e))
+            if state_store is not None else None)
+        if snap and not self.log.verify_chain():
+            from .state import StateError
+            raise StateError("persisted audit log chain invalid; "
+                             "refusing to open (fail closed)")
         self.log_pk = log_pk
         self.mail_sink = mail_sink if mail_sink is not None else []
         self.github_driver = GitHubDriver(sink_root)
         self.email_driver = EmailDriver(sink_root)
         self.social_driver = SocialDriver(sink_root)
-        self.wallet_driver = WalletDriver(sink_root)
+        self.wallet_driver = wallet_driver or WalletDriver(sink_root)
         self.local_driver = LocalRecordDriver(sink_root)
-        self.used_grants = set()       # I2 single use
-        self.revoked = set()           # grant hashes / principal / action
-        self.rate = {}                 # (principal,action) -> [timestamps]
-        self.pending = {}              # request_id -> prepared dict
+        # Safety state survives restart when a journal is attached.
+        self.used_grants = snap["used_grants"] if snap else set()
+        self.revoked = snap["revoked"] if snap else set()
+        self.rate = {}
+        self.exposure = list(snap["exposure"]) if snap else []
+        if snap:
+            for key, ts in snap["rate"]:
+                self.rate.setdefault(tuple(key), []).append(ts)
+        self.pending = {}  # never persisted: restart voids pending
 
     def _policy_ir(self):
         p = self.p
@@ -183,7 +206,8 @@ class Inkan:
         plan = self._build_plan(action, args)
         request_id = uuid.uuid4().hex
         h = self._hash(request_id, principal, action, args, plan)
-        prep = {"request_id": request_id, "principal": principal,
+        prep = {"version": self.p.version,
+                "request_id": request_id, "principal": principal,
                 "action": action, "args": dict(args), "plan": plan,
                 "rule": rule, "h": h, "policy_hash": self.policy_hash}
         self.pending[request_id] = prep
@@ -216,6 +240,22 @@ class Inkan:
             lines.append("IRREVERSIBLE")
         return "\n".join(lines)
 
+    def approval_request_bytes(self, request_id):
+        """Canonical bytes for a trusted approver device: exact
+        fields only, no agent display text. The device re-derives
+        h, renders from these bytes, and signs the grant."""
+        prep = self.pending[request_id]
+        rule = prep["rule"]
+        expires = duration_seconds(rule["mode"]["expires"]) \
+            if rule["mode"]["kind"] == "ask" else 300
+        return canon({
+            "version": prep["version"],
+            "policy_hash": prep["policy_hash"],
+            "request_id": request_id, "principal": prep["principal"],
+            "action": prep["action"], "args": prep["args"],
+            "plan": prep["plan"], "h": prep["h"],
+            "expires_in_s": expires})
+
     def approve(self, request_id):
         """Human grant: signature over {h, not_after}. Approver key only."""
         prep = self.pending[request_id]
@@ -243,6 +283,8 @@ class Inkan:
         return grant
 
     def revoke(self, target):
+        if self.state_store is not None:
+            self.state_store.append("revoke", target)
         self.revoked.add(target)
         self.log.append("revoke", "-", target, {"target": target})
 
@@ -286,22 +328,53 @@ class Inkan:
         import json as _json
         if time.time() - _json.loads(head_msg)["time"] > 30:
             raise Denied("stale log head")
+        # Aggregate exposure cap across send+approve (wallet):
+        # per-action caps alone allow cap x rate out the door.
+        exposure_amount = None
+        if self.aggregate_cap is not None and kind == "Wallet" \
+                and rebuilt["op"] in ("send", "approve"):
+            from decimal import Decimal
+            now = time.time()
+            spent = sum(Decimal(a) for ts, a in self.exposure
+                        if now - ts < self.aggregate_window_s)
+            exposure_amount = Decimal(str(rebuilt["args"]["amount"]))
+            if spent + exposure_amount > Decimal(
+                    str(self.aggregate_cap)):
+                raise Denied(
+                    f"aggregate cap: {spent} + {exposure_amount} "
+                    f"exceeds {self.aggregate_cap} in window")
         # I3 order: intent logged before write
         self.log.append("intent", request_id, h, {})
+        if self.state_store is not None:
+            # Used-grant + exposure journaled (fsynced) BEFORE the
+            # write: a crash here burns the grant and counts the
+            # exposure -- conservative, never replayable.
+            self.state_store.append("used_grant", h)
+            if exposure_amount is not None:
+                self.state_store.append(
+                    "exposure", {"time": int(time.time()),
+                                 "amount": str(exposure_amount)})
         self.used_grants.add(h)
+        if exposure_amount is not None:
+            self.exposure.append((time.time(), str(exposure_amount)))
         try:
-            result = self._execute(rebuilt)
+            result = self._execute(
+                rebuilt, context={"prep": prep, "grant": grant})
         except Exception as e:
             self.log.append("outcome", request_id, h,
                             {"status": "FAILED", "error": str(e)})
             raise
         self.log.append("outcome", request_id, h, {"status": "DONE"})
         key = (prep["principal"], prep["action"])
-        self.rate.setdefault(key, []).append(time.time())
+        ts = time.time()
+        if self.state_store is not None:
+            self.state_store.append(
+                "rate_hit", {"key": list(key), "time": int(ts)})
+        self.rate.setdefault(key, []).append(ts)
         del self.pending[request_id]
         return result
 
-    def _execute(self, plan):
+    def _execute(self, plan, context=None):
         res = self.p.resources[plan["resource"]]
         if res["kind"] == "Smtp" and plan["op"] == "send":
             msg = {"to": plan["args"].get("to"),
@@ -318,7 +391,8 @@ class Inkan:
         if res["kind"] == "Social":
             return self.social_driver.execute(res, plan["op"], plan["args"])
         if res["kind"] == "Wallet":
-            return self.wallet_driver.execute(res, plan["op"], plan["args"])
+            return self.wallet_driver.execute(
+                res, plan["op"], plan["args"], context=context)
         if res["kind"] == "Local":
             return self.local_driver.execute(res, plan["op"], plan["args"])
         if res["kind"] == "Dir" and plan["op"] == "create":

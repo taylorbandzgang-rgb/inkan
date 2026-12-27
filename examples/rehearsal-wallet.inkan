@@ -1,0 +1,50 @@
+inkan 0.1
+
+// Worthless-token rehearsal policy -- LOCAL ONLY, no live funds.
+// Token "TEST" is a placeholder rehearsal token with no value, the
+// contract/recipients are obvious placeholders, the signer is a
+// fake-signature rehearsal gate (live=False, no EVM key, no RPC).
+// This is stage 2/3 of PDOGE-WALLET-REVIEW.md: signer design +
+// persistence + trusted approver, rehearsed before any real token.
+// Per-action cap 0.25 TEST; aggregate cap (send+approve, 1d) is
+// enforced by the runtime/signer config in the demo (0.5 TEST).
+principal agent = key "ed25519:AGENT"
+approver  domenic = key "ed25519:DOMENIC_PHONE"
+signers 2 of { "ed25519:DOMENIC_LAPTOP", "ed25519:DOMENIC_PHONE" }
+
+resource RehearsalWallet : Wallet at "local-sink/rehearsal-wallet"
+
+type Chain = "42069"
+type Token = "TEST"
+type TokenContract = "0x4444444444444444444444444444444444444444"
+type Recipient = "0x1111111111111111111111111111111111111111" | "0x2222222222222222222222222222222222222222"
+type Spender = "0x3333333333333333333333333333333333333333"
+
+action quote_test(chain: Chain, token: Token, contract: TokenContract, to: Recipient, amount: Text<32>)
+uses write RehearsalWallet
+{
+  plan RehearsalWallet.quote(chain: chain, token: token, contract: contract, to: to, amount: amount)
+}
+
+action send_test(chain: Chain, token: Token, contract: TokenContract, to: Recipient, amount: Text<32>)
+uses write RehearsalWallet
+{
+  plan RehearsalWallet.send(chain: chain, token: token, contract: contract, to: to, amount: amount)
+}
+
+action approve_test_spender(chain: Chain, token: Token, contract: TokenContract, spender: Spender, amount: Text<32>)
+uses write RehearsalWallet
+{
+  plan RehearsalWallet.approve(chain: chain, token: token, contract: contract, spender: spender, amount: amount)
+}
+
+allow agent quote_test(chain, token, contract, to, amount)
+auto limit 50 per 1h
+
+allow agent send_test(chain, token, contract, to, amount)
+when amount <= "0.25"
+ask domenic expires 5m limit 10 per 1d
+
+allow agent approve_test_spender(chain, token, contract, spender, amount)
+when amount <= "0.25"
+ask domenic expires 5m limit 10 per 1d

@@ -142,6 +142,13 @@ wrong-chain/wrong-token/fake-contract denials with 0 funds/RPC/deploy.
 Sysadmin adversarial review + live-funds NO-GO checklist:
 `PDOGE-WALLET-REVIEW.md`.
 
+`inkan rehearsal-demo` builds the approval solution on a worthless
+`TEST` token: trusted approver (pinned policy/allowlist, exact-hash
+confirmation), rehearsal signer (re-verifies grant, fake signature,
+no EVM key), and a persistent fsynced journal so replay/rate/
+revocation/aggregate state survives restart. Design + honest limits:
+`APPROVAL-SOLUTION.md`. No live funds.
+
 ## Dogfood case study
 
 Bob built sudo for his own daily pain; the first real inkan-authority policy
